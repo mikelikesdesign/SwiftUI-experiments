@@ -48,7 +48,9 @@ final class KeyboardPrototypeViewController: UIViewController {
     private let functionKeyBackgroundColor = UIColor(red: 0.91, green: 0.92, blue: 0.94, alpha: 1)
     private let keyTextColor = UIColor(red: 0.05, green: 0.06, blue: 0.08, alpha: 1)
 
-    private let textView = PrototypeTextView()
+    // Opt into TextKit 1 up front. The scrub code reads `layoutManager`, and on a
+    // TextKit 2 text view that first access swaps the whole text system mid-gesture.
+    private let textView = PrototypeTextView(usingTextLayoutManager: false)
     private let keyboardContainer = UIView()
     private let deletePill = UIControl()
     private let deleteButton = UIButton(type: .system)
@@ -83,6 +85,9 @@ final class KeyboardPrototypeViewController: UIViewController {
     private var scrubLineStartLocations: [Int] = []
     private var pendingDeleteRange: NSRange?
     private var isScrubCaretPositionLocked = false
+    // Where the scrub caret sits during a scrub. The real selection stays put until the
+    // scrub ends, because moving it on a first-responder text view costs several ms.
+    private var scrubCaretLocation: Int?
 
     // Scrub updates are driven by a display link so preview work happens at most
     // once per frame, decoupled from the uneven gesture event delivery rate.
@@ -312,10 +317,16 @@ final class KeyboardPrototypeViewController: UIViewController {
     }
 
     private func currentCaretFrame() -> CGRect? {
-        guard let selectedTextRange = textView.selectedTextRange else { return nil }
+        let caretPosition: UITextPosition?
+        if isScrubbing, let scrubCaretLocation {
+            caretPosition = textView.position(from: textView.beginningOfDocument, offset: scrubCaretLocation)
+        } else {
+            caretPosition = textView.selectedTextRange?.start
+        }
+        guard let caretPosition else { return nil }
         textView.layoutIfNeeded()
 
-        let caretRect = textView.caretRect(for: selectedTextRange.start)
+        let caretRect = textView.caretRect(for: caretPosition)
         guard caretRect.isNull == false, caretRect.isEmpty == false else {
             scrubCaretView.isHidden = true
             return nil
@@ -1062,7 +1073,6 @@ final class KeyboardPrototypeViewController: UIViewController {
         caretLocation: Int? = nil,
         caretOverrideRect: CGRect? = nil
     ) {
-        let selectedRange = textView.selectedRange
         let textLength = textView.textStorage.length
         let previewRange = clampedTextRange(range, textLength: textLength)
         let previousRange = clampedTextRange(appliedPreviewRange, textLength: textLength)
@@ -1093,16 +1103,13 @@ final class KeyboardPrototypeViewController: UIViewController {
         if let caretLocation {
             let caretRange = clampedTextRange(NSRange(location: caretLocation, length: 0), textLength: textLength)
             textView.overrideCaretRect = caretOverrideRect
-            if textView.selectedRange != caretRange {
-                textView.selectedRange = caretRange
+            if scrubCaretLocation != caretRange.location {
+                scrubCaretLocation = caretRange.location
                 textView.scrollRangeToVisible(caretRange)
             }
         } else {
             textView.overrideCaretRect = nil
-            let restoredRange = clampedTextRange(selectedRange, textLength: textLength)
-            if textView.selectedRange != restoredRange {
-                textView.selectedRange = restoredRange
-            }
+            scrubCaretLocation = nil
         }
         updateScrubCaretView()
     }
@@ -1151,6 +1158,7 @@ final class KeyboardPrototypeViewController: UIViewController {
         lineScrubAnchorX = nil
         pendingDeleteRange = nil
         isScrubCaretPositionLocked = false
+        scrubCaretLocation = nil
         lastProcessedScrubLocation = nil
     }
 
