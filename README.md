@@ -217,6 +217,13 @@ A 3D cube style swipe interaction inspired by Instagram's story feature
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/swipe%20interaction) | [Demo](https://x.com/mikelikesdesign/status/1998347143484989790?s=20)
 
+## swipe rows
+Swipe left on a task, drag up or down to select more rows, then lift to delete them together
+
+![Dragging across multiple task rows to delete them in one swipe](swipe-rows/swipe-rows.gif)
+
+[Code](swipe-rows/) | [Demo](https://x.com/mikelikesdesign/status/2128457146723664258)
+
 ## text alignment
 Inspired by Instagram's text alignment feature
 
