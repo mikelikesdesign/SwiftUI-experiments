@@ -1,13 +1,13 @@
 //
-//  drag_deleteUITests.swift
-//  drag-deleteUITests
+//  keyboard_deleteUITests.swift
+//  keyboard-deleteUITests
 //
 //  Created by Michael Lee on 6/6/26.
 //
 
 import XCTest
 
-final class drag_deleteUITests: XCTestCase {
+final class keyboard_deleteUITests: XCTestCase {
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.

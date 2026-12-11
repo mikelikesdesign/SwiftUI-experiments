@@ -55,13 +55,6 @@ https://github.com/user-attachments/assets/df85ed2b-c9be-40f8-912c-f3e92446b779
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/dots%20interaction) | [Demo](https://x.com/mikelikesdesign/status/1850386083202396554)
 
-## drag delete
-A prototype that lets you scrub the delete key to preview and remove text
-
-[Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/drag-delete) | [Demo](https://x.com/mikelikesdesign/status/2054021182824092027)
-
-This exploration was initially inspired by the [work](https://x.com/eliguerron/status/2052638041421058160) of Elí Guerrón.
-
 ## drag to delete
 A prototype that shows a drag to delete interaction
 
@@ -102,6 +95,15 @@ An animated globe with an interesting pattern
 ![Globe demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/globe/globe.gif?raw=true)
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/globe) | [Demo](https://x.com/mikelikesdesign/status/1735257785926050202)
+
+## keyboard delete
+A keyboard prototype that lets you drag from the delete key to preview and remove text. Drag left and right to trim the current line, or drag up and down to delete whole lines
+
+![Dragging from the delete key to preview and remove text](keyboard-delete/keyboard-delete.gif)
+
+[Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/keyboard-delete) | [Demo](https://x.com/mikelikesdesign/status/2127939530263343247)
+
+This exploration was initially inspired by the [work](https://x.com/eliguerron/status/2052638041421058160) of Elí Guerrón.
 
 ## keys
 An exploration looking at various drag gestures and animations

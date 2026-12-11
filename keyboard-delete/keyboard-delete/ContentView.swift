@@ -1,6 +1,6 @@
 //
 //  ContentView.swift
-//  drag delete
+//  keyboard delete
 //
 //  Created by Michael Lee on 5/11/26.
 //

@@ -12,37 +12,37 @@
 			containerPortal = 906980602FD4610C00FE2E65 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 906980672FD4610C00FE2E65;
-			remoteInfo = "drag-delete";
+			remoteInfo = "keyboard-delete";
 		};
 		906980802FD4610E00FE2E65 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 906980602FD4610C00FE2E65 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 906980672FD4610C00FE2E65;
-			remoteInfo = "drag-delete";
+			remoteInfo = "keyboard-delete";
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		906980682FD4610C00FE2E65 /* drag-delete.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "drag-delete.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		906980752FD4610E00FE2E65 /* drag-deleteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "drag-deleteTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		9069807F2FD4610E00FE2E65 /* drag-deleteUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "drag-deleteUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		906980682FD4610C00FE2E65 /* keyboard-delete.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "keyboard-delete.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		906980752FD4610E00FE2E65 /* keyboard-deleteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "keyboard-deleteTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		9069807F2FD4610E00FE2E65 /* keyboard-deleteUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "keyboard-deleteUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		9069806A2FD4610C00FE2E65 /* drag-delete */ = {
+		9069806A2FD4610C00FE2E65 /* keyboard-delete */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "drag-delete";
+			path = "keyboard-delete";
 			sourceTree = "<group>";
 		};
-		906980782FD4610E00FE2E65 /* drag-deleteTests */ = {
+		906980782FD4610E00FE2E65 /* keyboard-deleteTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "drag-deleteTests";
+			path = "keyboard-deleteTests";
 			sourceTree = "<group>";
 		};
-		906980822FD4610E00FE2E65 /* drag-deleteUITests */ = {
+		906980822FD4610E00FE2E65 /* keyboard-deleteUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "drag-deleteUITests";
+			path = "keyboard-deleteUITests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -75,9 +75,9 @@
 		9069805F2FD4610C00FE2E65 = {
 			isa = PBXGroup;
 			children = (
-				9069806A2FD4610C00FE2E65 /* drag-delete */,
-				906980782FD4610E00FE2E65 /* drag-deleteTests */,
-				906980822FD4610E00FE2E65 /* drag-deleteUITests */,
+				9069806A2FD4610C00FE2E65 /* keyboard-delete */,
+				906980782FD4610E00FE2E65 /* keyboard-deleteTests */,
+				906980822FD4610E00FE2E65 /* keyboard-deleteUITests */,
 				906980692FD4610C00FE2E65 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -85,9 +85,9 @@
 		906980692FD4610C00FE2E65 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				906980682FD4610C00FE2E65 /* drag-delete.app */,
-				906980752FD4610E00FE2E65 /* drag-deleteTests.xctest */,
-				9069807F2FD4610E00FE2E65 /* drag-deleteUITests.xctest */,
+				906980682FD4610C00FE2E65 /* keyboard-delete.app */,
+				906980752FD4610E00FE2E65 /* keyboard-deleteTests.xctest */,
+				9069807F2FD4610E00FE2E65 /* keyboard-deleteUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -95,9 +95,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		906980672FD4610C00FE2E65 /* drag-delete */ = {
+		906980672FD4610C00FE2E65 /* keyboard-delete */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 906980892FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-delete" */;
+			buildConfigurationList = 906980892FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-delete" */;
 			buildPhases = (
 				906980642FD4610C00FE2E65 /* Sources */,
 				906980652FD4610C00FE2E65 /* Frameworks */,
@@ -108,18 +108,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				9069806A2FD4610C00FE2E65 /* drag-delete */,
+				9069806A2FD4610C00FE2E65 /* keyboard-delete */,
 			);
-			name = "drag-delete";
+			name = "keyboard-delete";
 			packageProductDependencies = (
 			);
-			productName = "drag-delete";
-			productReference = 906980682FD4610C00FE2E65 /* drag-delete.app */;
+			productName = "keyboard-delete";
+			productReference = 906980682FD4610C00FE2E65 /* keyboard-delete.app */;
 			productType = "com.apple.product-type.application";
 		};
-		906980742FD4610E00FE2E65 /* drag-deleteTests */ = {
+		906980742FD4610E00FE2E65 /* keyboard-deleteTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 9069808C2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-deleteTests" */;
+			buildConfigurationList = 9069808C2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-deleteTests" */;
 			buildPhases = (
 				906980712FD4610E00FE2E65 /* Sources */,
 				906980722FD4610E00FE2E65 /* Frameworks */,
@@ -131,18 +131,18 @@
 				906980772FD4610E00FE2E65 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				906980782FD4610E00FE2E65 /* drag-deleteTests */,
+				906980782FD4610E00FE2E65 /* keyboard-deleteTests */,
 			);
-			name = "drag-deleteTests";
+			name = "keyboard-deleteTests";
 			packageProductDependencies = (
 			);
-			productName = "drag-deleteTests";
-			productReference = 906980752FD4610E00FE2E65 /* drag-deleteTests.xctest */;
+			productName = "keyboard-deleteTests";
+			productReference = 906980752FD4610E00FE2E65 /* keyboard-deleteTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		9069807E2FD4610E00FE2E65 /* drag-deleteUITests */ = {
+		9069807E2FD4610E00FE2E65 /* keyboard-deleteUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 9069808F2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-deleteUITests" */;
+			buildConfigurationList = 9069808F2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-deleteUITests" */;
 			buildPhases = (
 				9069807B2FD4610E00FE2E65 /* Sources */,
 				9069807C2FD4610E00FE2E65 /* Frameworks */,
@@ -154,13 +154,13 @@
 				906980812FD4610E00FE2E65 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				906980822FD4610E00FE2E65 /* drag-deleteUITests */,
+				906980822FD4610E00FE2E65 /* keyboard-deleteUITests */,
 			);
-			name = "drag-deleteUITests";
+			name = "keyboard-deleteUITests";
 			packageProductDependencies = (
 			);
-			productName = "drag-deleteUITests";
-			productReference = 9069807F2FD4610E00FE2E65 /* drag-deleteUITests.xctest */;
+			productName = "keyboard-deleteUITests";
+			productReference = 9069807F2FD4610E00FE2E65 /* keyboard-deleteUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -186,7 +186,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 906980632FD4610C00FE2E65 /* Build configuration list for PBXProject "drag-delete" */;
+			buildConfigurationList = 906980632FD4610C00FE2E65 /* Build configuration list for PBXProject "keyboard-delete" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -200,9 +200,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				906980672FD4610C00FE2E65 /* drag-delete */,
-				906980742FD4610E00FE2E65 /* drag-deleteTests */,
-				9069807E2FD4610E00FE2E65 /* drag-deleteUITests */,
+				906980672FD4610C00FE2E65 /* keyboard-delete */,
+				906980742FD4610E00FE2E65 /* keyboard-deleteTests */,
+				9069807E2FD4610E00FE2E65 /* keyboard-deleteUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -258,12 +258,12 @@
 /* Begin PBXTargetDependency section */
 		906980772FD4610E00FE2E65 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 906980672FD4610C00FE2E65 /* drag-delete */;
+			target = 906980672FD4610C00FE2E65 /* keyboard-delete */;
 			targetProxy = 906980762FD4610E00FE2E65 /* PBXContainerItemProxy */;
 		};
 		906980812FD4610E00FE2E65 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 906980672FD4610C00FE2E65 /* drag-delete */;
+			target = 906980672FD4610C00FE2E65 /* keyboard-delete */;
 			targetProxy = 906980802FD4610E00FE2E65 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -410,7 +410,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-delete";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-delete";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -442,7 +442,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-delete";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-delete";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -464,7 +464,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-deleteTests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-deleteTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -472,7 +472,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/drag-delete.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/drag-delete";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/keyboard-delete.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/keyboard-delete";
 			};
 			name = Debug;
 		};
@@ -486,7 +486,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-deleteTests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-deleteTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -494,7 +494,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/drag-delete.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/drag-delete";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/keyboard-delete.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/keyboard-delete";
 			};
 			name = Release;
 		};
@@ -506,7 +506,7 @@
 				DEVELOPMENT_TEAM = H37UJVUBTF;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-deleteUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-deleteUITests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -514,7 +514,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = "drag-delete";
+				TEST_TARGET_NAME = "keyboard-delete";
 			};
 			name = Debug;
 		};
@@ -526,7 +526,7 @@
 				DEVELOPMENT_TEAM = H37UJVUBTF;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.drag-deleteUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ricecakesmedia.keyboard-deleteUITests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -534,14 +534,14 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = "drag-delete";
+				TEST_TARGET_NAME = "keyboard-delete";
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		906980632FD4610C00FE2E65 /* Build configuration list for PBXProject "drag-delete" */ = {
+		906980632FD4610C00FE2E65 /* Build configuration list for PBXProject "keyboard-delete" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				906980872FD4610E00FE2E65 /* Debug */,
@@ -550,7 +550,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		906980892FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-delete" */ = {
+		906980892FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-delete" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				9069808A2FD4610E00FE2E65 /* Debug */,
@@ -559,7 +559,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		9069808C2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-deleteTests" */ = {
+		9069808C2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-deleteTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				9069808D2FD4610E00FE2E65 /* Debug */,
@@ -568,7 +568,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		9069808F2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "drag-deleteUITests" */ = {
+		9069808F2FD4610E00FE2E65 /* Build configuration list for PBXNativeTarget "keyboard-deleteUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				906980902FD4610E00FE2E65 /* Debug */,

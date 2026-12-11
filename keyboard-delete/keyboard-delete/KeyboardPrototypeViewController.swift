@@ -1,11 +1,76 @@
 //
 //  KeyboardPrototypeViewController.swift
-//  drag delete
+//  keyboard delete
 //
 //  Created by Codex on 5/9/26.
 //
 
+import SwiftUI
 import UIKit
+
+/// The comet trail behind the scrub caret: `head` is the caret's center,
+/// `tail` lags behind it and catches up when the caret stops.
+@Observable
+final class CaretTrailModel {
+    var head: CGPoint = .zero
+    var tail: CGPoint = .zero
+    var height: CGFloat = 0
+}
+
+/// Draws the trail with the `caretTrail` shader in CaretTrail.metal. Sits behind
+/// the text, so glyphs stay crisp on top of the streak.
+struct CaretTrailView: View {
+    let model: CaretTrailModel
+    let tint: Color
+    var strength: Float = 0.75
+
+    var body: some View {
+        // Read state here so the Sendable visualEffect closure captures values.
+        let head = model.head
+        let tail = model.tail
+        let height = Float(model.height)
+        let tint = tint
+        let strength = strength
+        Rectangle()
+            .fill(.white)
+            .visualEffect { content, _ in
+                content.colorEffect(
+                    ShaderLibrary.caretTrail(
+                        .float2(head),
+                        .float2(tail),
+                        .float(height),
+                        .color(tint),
+                        .float(strength)
+                    )
+                )
+            }
+            .allowsHitTesting(false)
+    }
+}
+
+/// State for the scrub hint. Owned by the UIKit controller, rendered by SwiftUI.
+@Observable
+final class ScrubHUDModel {
+    var isHintVisible = true
+}
+
+/// A single centered hint shown when a scrub starts. It fades out once text is
+/// marked for deletion; the faded preview speaks for itself.
+struct ScrubHUDView: View {
+    let model: ScrubHUDModel
+    let color: Color
+
+    var body: some View {
+        Text("Drag around to delete")
+            .font(.system(size: 22, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(color)
+            .opacity(model.isHintVisible ? 1 : 0)
+            .animation(.smooth(duration: 0.2), value: model.isHintVisible)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+    }
+}
 
 final class KeyboardPrototypeViewController: UIViewController {
     private final class PrototypeTextView: UITextView {
@@ -19,6 +84,11 @@ final class KeyboardPrototypeViewController: UIViewController {
         override func caretRect(for position: UITextPosition) -> CGRect {
             overrideCaretRect ?? super.caretRect(for: position)
         }
+
+        /// Where UIKit itself would draw the caret, ignoring any override.
+        func systemCaretRect(for position: UITextPosition) -> CGRect {
+            super.caretRect(for: position)
+        }
     }
 
     private enum ScrubAxis {
@@ -30,6 +100,7 @@ final class KeyboardPrototypeViewController: UIViewController {
         let range: NSRange
         let caretLocation: Int
         let caretOverrideRect: CGRect?
+        var lineCount: Int = 0
     }
 
     private struct LineStartAdjustment {
@@ -48,13 +119,28 @@ final class KeyboardPrototypeViewController: UIViewController {
     private let functionKeyBackgroundColor = UIColor(red: 0.91, green: 0.92, blue: 0.94, alpha: 1)
     private let keyTextColor = UIColor(red: 0.05, green: 0.06, blue: 0.08, alpha: 1)
 
-    // Opt into TextKit 1 up front. The scrub code reads `layoutManager`, and on a
-    // TextKit 2 text view that first access swaps the whole text system mid-gesture.
-    private let textView = PrototypeTextView(usingTextLayoutManager: false)
+    private let textView = PrototypeTextView()
     private let keyboardContainer = UIView()
     private let deletePill = UIControl()
     private let deleteButton = UIButton(type: .system)
     private let scrubCaretView = UIView()
+    private let trailModel = CaretTrailModel()
+    private lazy var caretTrailHost = UIHostingController(
+        rootView: CaretTrailView(model: trailModel, tint: Color(uiColor: scrubCaretColor))
+    )
+    private var trailTail = CGPoint.zero
+    /// How quickly the trail's tail catches the caret (seconds). Longer = longer trail.
+    private let caretTrailLag: CFTimeInterval = 0.32
+    /// How quickly the red caret glides to a new position (seconds to cover ~63%).
+    private let scrubCaretGlideTime: CFTimeInterval = 0.05
+    private var scrubCaretTargetFrame: CGRect?
+    private let hudModel = ScrubHUDModel()
+    private lazy var scrubHUDHost = UIHostingController(
+        rootView: ScrubHUDView(model: hudModel, color: Color(uiColor: keyTextColor))
+    )
+
+    private var scrubInlineWordStarts: [Int] = []
+    private var pendingLineCount = 0
 
     private var firstRowButtons: [UIButton] = []
     private var secondRowButtons: [UIButton] = []
@@ -74,8 +160,8 @@ final class KeyboardPrototypeViewController: UIViewController {
     private var scrubDistance: CGFloat = 270
     private var scrubStartLocation = CGPoint.zero
     private var smoothedScrubLocation = CGPoint.zero
+    private var axisReferenceLocation = CGPoint.zero
     private var scrubAxis: ScrubAxis = .inline
-    private var lineScrubAnchorX: CGFloat?
     private var isScrubbing = false
     private var isShifted = false
     private var collapsedDeleteFrame = CGRect.zero
@@ -85,9 +171,6 @@ final class KeyboardPrototypeViewController: UIViewController {
     private var scrubLineStartLocations: [Int] = []
     private var pendingDeleteRange: NSRange?
     private var isScrubCaretPositionLocked = false
-    // Where the scrub caret sits during a scrub. The real selection stays put until the
-    // scrub ends, because moving it on a first-responder text view costs several ms.
-    private var scrubCaretLocation: Int?
 
     // Scrub updates are driven by a display link so preview work happens at most
     // once per frame, decoupled from the uneven gesture event delivery rate.
@@ -96,29 +179,59 @@ final class KeyboardPrototypeViewController: UIViewController {
     private var lastProcessedScrubLocation: CGPoint?
     private var appliedPreviewRange = NSRange(location: 0, length: 0)
 
-    private let keyboardHeight: CGFloat = 276
+    // Keyboard metrics. One horizontal gap, one row gap, and corner radii that nest:
+    // the container radius is the key radius plus the inset around the keys, so the
+    // corner keys sit concentrically inside the keyboard's corners.
     private let keyHeight: CGFloat = 45
     private let keyGap: CGFloat = 6
+    private let rowGap: CGFloat = 12
     private let keySideInset: CGFloat = 8
-    private let deleteButtonWidth: CGFloat = 56
+    private let keyboardTopInset: CGFloat = 8
+    private let keyboardBottomInset: CGFloat = 12
+    private let keyCornerRadius: CGFloat = 10
+    private let modifierKeyWidthRatio: CGFloat = 1.5
+    private var keyboardHeightConstraint: NSLayoutConstraint?
+
+    private var keyboardCornerRadius: CGFloat {
+        keyCornerRadius + keySideInset
+    }
+
+    private var keyboardContentHeight: CGFloat {
+        keyboardTopInset + (keyHeight * 4) + (rowGap * 3) + keyboardBottomInset
+    }
+
+    private var hairline: CGFloat {
+        1 / max(1, traitCollection.displayScale)
+    }
     private let previewTextAlpha: CGFloat = 0.30
     private let fullDeleteThreshold: CGFloat = 1
     private let legacyFullDeleteTargetOffset: CGFloat = 29
     private let axisSwitchThreshold: CGFloat = 16
     private let lineScrubActivationDistance: CGFloat = 14
-    private let lineHorizontalAdjustmentThreshold: CGFloat = 10
-    private let lineScrubEasingExponent: Double = 1.45
+    // In line mode, the finger can drift this far left of the delete key and still
+    // keep the line above the deleted block whole.
+    private let lineKeepSnapRadius: CGFloat = 24
+    // Sliding left, the last stretch before the end of travel takes the whole line,
+    // so you can head up to the line above without hunting for the exact start.
+    private let inlineWholeLineSnapRadius: CGFloat = 40
+    // Starting just below a line: how far the "right after the line above" spot
+    // reaches, and how close to the delete key you return to the next line.
+    private let lineBreakCatchRadius: CGFloat = 32
+    private let lineBreakReleaseDistance: CGFloat = 8
+    // Line mode: each line costs a fixed distance inside the keyboard, then the
+    // rate accelerates once the finger leaves the keyboard's top edge.
+    private let pointsPerLineStep: CGFloat = 30
+    private let lineAccelerationDistance: CGFloat = 120
+    // Word starts within this many points of the finger's mapped position pull the
+    // deletion edge onto them, so whole words are easy to land on.
+    private let wordSnapRadius: CGFloat = 9
+    private let scrubKeyAlpha: CGFloat = 0.6
     private let scrubLocationSmoothing: CGFloat = 0.34
     private let scrubCaretTransitionDuration: TimeInterval = 0.16
-    private let scrubCaretWidth: CGFloat = 2.5
     private let scrubCaretShadowOpacity: Float = 0.18
     private let scrubCaretShadowRadius: CGFloat = 2.5
     private let scrubCaretShadowOffset = CGSize(width: 0, height: 1.4)
     private let textInset = UIEdgeInsets(top: 92, left: 24, bottom: 150, right: 24)
-
-    private var pointsPerLineScrub: CGFloat {
-        max(28, textFont.lineHeight * 1.2)
-    }
 
     private var defaultTypingAttributes: [NSAttributedString.Key: Any] {
         [
@@ -135,6 +248,8 @@ final class KeyboardPrototypeViewController: UIViewController {
         configureTextView()
         configureScrubCaretView()
         configureKeyboardKeys()
+        configureCaretTrail()
+        configureScrubHUD()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -160,20 +275,29 @@ final class KeyboardPrototypeViewController: UIViewController {
 
     private func configureKeyboardContainer() {
         keyboardContainer.backgroundColor = keyboardBackgroundColor
-        keyboardContainer.layer.cornerRadius = 28
+        keyboardContainer.layer.cornerRadius = keyboardCornerRadius
+        keyboardContainer.layer.cornerCurve = .continuous
         keyboardContainer.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        keyboardContainer.layer.borderWidth = 1
+        keyboardContainer.layer.borderWidth = hairline
         keyboardContainer.layer.borderColor = UIColor(red: 0.80, green: 0.81, blue: 0.84, alpha: 1).cgColor
         keyboardContainer.clipsToBounds = true
         keyboardContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboardContainer)
 
+        let heightConstraint = keyboardContainer.heightAnchor.constraint(equalToConstant: keyboardContentHeight)
+        keyboardHeightConstraint = heightConstraint
         NSLayoutConstraint.activate([
             keyboardContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             keyboardContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             keyboardContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            keyboardContainer.heightAnchor.constraint(equalToConstant: keyboardHeight)
+            heightConstraint
         ])
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // Keys keep a fixed rhythm; the home-indicator area is added below them.
+        keyboardHeightConstraint?.constant = keyboardContentHeight + view.safeAreaInsets.bottom
     }
 
     private func configureTextView() {
@@ -224,6 +348,63 @@ final class KeyboardPrototypeViewController: UIViewController {
         scrubCaretView.layer.shadowRadius = 0
         scrubCaretView.layer.shadowOffset = .zero
         view.insertSubview(scrubCaretView, belowSubview: keyboardContainer)
+    }
+
+    /// The trail lives behind the text view (whose background is clear), covering
+    /// exactly the text area, so it can never draw over the keyboard.
+    private func configureCaretTrail() {
+        textView.backgroundColor = .clear
+        addChild(caretTrailHost)
+        caretTrailHost.safeAreaRegions = []
+        caretTrailHost.view.backgroundColor = .clear
+        caretTrailHost.view.alpha = 0
+        caretTrailHost.view.isUserInteractionEnabled = false
+        caretTrailHost.view.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(caretTrailHost.view, belowSubview: textView)
+        caretTrailHost.didMove(toParent: self)
+
+        NSLayoutConstraint.activate([
+            caretTrailHost.view.topAnchor.constraint(equalTo: textView.topAnchor),
+            caretTrailHost.view.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
+            caretTrailHost.view.trailingAnchor.constraint(equalTo: textView.trailingAnchor),
+            caretTrailHost.view.bottomAnchor.constraint(equalTo: textView.bottomAnchor)
+        ])
+    }
+
+    /// Moves the trail's head to the caret and eases the tail after it in both
+    /// directions, so jumps between lines leave a streak too.
+    private func updateCaretTrail(deltaTime: CFTimeInterval, reset: Bool = false) {
+        guard !scrubCaretView.isHidden else { return }
+        let caret = scrubCaretView.frame
+        let head = view.convert(CGPoint(x: caret.midX, y: caret.midY), to: caretTrailHost.view)
+
+        if reset {
+            trailTail = head
+        } else {
+            let follow = 1 - exp(-max(0, deltaTime) / caretTrailLag)
+            trailTail.x += (head.x - trailTail.x) * follow
+            trailTail.y += (head.y - trailTail.y) * follow
+            if hypot(head.x - trailTail.x, head.y - trailTail.y) < 0.25 {
+                trailTail = head
+            }
+        }
+
+        // Only write on change: @Observable notifies on every set.
+        guard head != trailModel.head || trailTail != trailModel.tail || caret.height != trailModel.height else { return }
+        trailModel.head = head
+        trailModel.tail = trailTail
+        trailModel.height = caret.height
+    }
+
+    private func configureScrubHUD() {
+        addChild(scrubHUDHost)
+        scrubHUDHost.safeAreaRegions = []
+        scrubHUDHost.view.backgroundColor = .clear
+        scrubHUDHost.view.alpha = 0
+        scrubHUDHost.view.isUserInteractionEnabled = false
+        scrubHUDHost.view.accessibilityIdentifier = "scrubHUD"
+        keyboardContainer.addSubview(scrubHUDHost.view)
+        scrubHUDHost.didMove(toParent: self)
     }
 
     private func prepareScrubCaretTransitionFromTypingCaret() {
@@ -311,37 +492,49 @@ final class KeyboardPrototypeViewController: UIViewController {
 
     private func updateScrubCaretView() {
         guard isScrubbing, !isScrubCaretPositionLocked, let frame = currentCaretFrame() else { return }
-        guard frame != scrubCaretView.frame || scrubCaretView.isHidden else { return }
+        // While scrubbing, the caret glides to its new spot (see `glideScrubCaret`)
+        // instead of hopping a whole character at a time.
+        scrubCaretTargetFrame = frame
+        if scrubCaretView.isHidden {
+            applyScrubCaretFrame(frame)
+        }
+    }
 
-        applyScrubCaretFrame(frame)
+    /// Eases the caret toward its target each frame. Fast enough to stay attached
+    /// to the finger, slow enough that character steps read as one smooth motion.
+    private func glideScrubCaret(deltaTime: CFTimeInterval) {
+        guard let target = scrubCaretTargetFrame, !isScrubCaretPositionLocked else { return }
+        let current = scrubCaretView.frame
+        guard current != target else { return }
+
+        let follow = CGFloat(1 - exp(-max(0, deltaTime) / scrubCaretGlideTime))
+        var next = CGRect(
+            x: current.minX + ((target.minX - current.minX) * follow),
+            y: current.minY + ((target.minY - current.minY) * follow),
+            width: current.width + ((target.width - current.width) * follow),
+            height: current.height + ((target.height - current.height) * follow)
+        )
+        if abs(next.minX - target.minX) < 0.1, abs(next.minY - target.minY) < 0.1 {
+            next = target
+        }
+        applyScrubCaretFrame(next)
     }
 
     private func currentCaretFrame() -> CGRect? {
-        let caretPosition: UITextPosition?
-        if isScrubbing, let scrubCaretLocation {
-            caretPosition = textView.position(from: textView.beginningOfDocument, offset: scrubCaretLocation)
-        } else {
-            caretPosition = textView.selectedTextRange?.start
-        }
-        guard let caretPosition else { return nil }
+        guard let selectedTextRange = textView.selectedTextRange else { return nil }
         textView.layoutIfNeeded()
 
-        let caretRect = textView.caretRect(for: caretPosition)
+        let caretRect = textView.caretRect(for: selectedTextRange.start)
         guard caretRect.isNull == false, caretRect.isEmpty == false else {
             scrubCaretView.isHidden = true
             return nil
         }
 
+        // Same size as the system caret, so switching to red never makes it grow.
+        // Pixel-aligned rather than `.integral`, which rounded out to whole points
+        // and made the red caret up to twice as wide as the black one.
         let convertedRect = textView.convert(caretRect, to: view)
-        let caretWidth = max(scrubCaretWidth, convertedRect.width)
-        let frame = CGRect(
-            x: convertedRect.midX - (caretWidth / 2),
-            y: convertedRect.minY,
-            width: caretWidth,
-            height: convertedRect.height
-        ).integral
-
-        return frame
+        return pixelAligned(convertedRect)
     }
 
     private func applyScrubCaretFrame(_ frame: CGRect, disableActions: Bool = true) {
@@ -407,7 +600,8 @@ final class KeyboardPrototypeViewController: UIViewController {
 
     private func configureDeleteKey() {
         deletePill.backgroundColor = functionKeyBackgroundColor
-        deletePill.layer.cornerRadius = 10
+        deletePill.layer.cornerRadius = keyCornerRadius
+        deletePill.layer.cornerCurve = .continuous
         deletePill.clipsToBounds = false
         applyKeyShadow(to: deletePill)
         deletePill.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
@@ -426,10 +620,9 @@ final class KeyboardPrototypeViewController: UIViewController {
         deleteButton.isUserInteractionEnabled = false
         deleteButton.accessibilityLabel = "Delete"
         deleteButton.accessibilityIdentifier = "deleteKey"
+        // The delete glyph is deliberately not in keyGlyphViews: it stays visible
+        // (tinted red) while scrubbing, anchoring where the gesture started.
         deletePill.addSubview(deleteButton)
-        if let imageView = deleteButton.imageView {
-            keyGlyphViews.append(imageView)
-        }
     }
 
     private func makeTextKey(_ value: String) -> UIButton {
@@ -463,7 +656,8 @@ final class KeyboardPrototypeViewController: UIViewController {
         button.backgroundColor = backgroundColor
         button.tintColor = keyTextColor
         button.setTitleColor(keyTextColor, for: .normal)
-        button.layer.cornerRadius = 10
+        button.layer.cornerRadius = keyCornerRadius
+        button.layer.cornerCurve = .continuous
         button.clipsToBounds = false
         applyKeyShadow(to: button)
         keyboardContainer.addSubview(button)
@@ -484,70 +678,91 @@ final class KeyboardPrototypeViewController: UIViewController {
         view.layer.shadowColor = UIColor(red: 0.51, green: 0.55, blue: 0.61, alpha: 1).cgColor
         view.layer.shadowOpacity = 0.24
         view.layer.shadowRadius = 0
-        view.layer.shadowOffset = CGSize(width: 0, height: 1.2)
+        view.layer.shadowOffset = CGSize(width: 0, height: 1)
     }
 
     private func layoutKeyboard() {
         let width = keyboardContainer.bounds.width
         guard width > 0 else { return }
 
-        let top: CGFloat = 13
-        let rowGap: CGFloat = 11
-        let fourthRowTop = top + ((keyHeight + rowGap) * 3) + 6
+        // Every letter key shares one width (the top row's), so rows 1–3 line up.
+        // Modifier keys are 1.5 letters wide, and the leftover space in row 3 becomes
+        // a matching gap on either side of the letters, like the system keyboard.
+        let letterWidth = rowOneKeyWidth
+        let modifierWidth = letterWidth * modifierKeyWidthRatio
+        let rowY = { (row: Int) in self.keyboardTopInset + (CGFloat(row) * (self.keyHeight + self.rowGap)) }
 
-        layoutEvenRow(firstRowButtons, y: top, sideInset: keySideInset)
-        layoutEvenRow(secondRowButtons, y: top + keyHeight + rowGap, sideInset: centeredInset(forKeyCount: secondRowButtons.count))
+        layoutEvenRow(firstRowButtons, y: rowY(0), keyWidth: letterWidth, startX: keySideInset)
+        layoutEvenRow(secondRowButtons, y: rowY(1), keyWidth: letterWidth, startX: centeredStartX(forKeyCount: secondRowButtons.count))
 
-        let shiftWidth: CGFloat = 58
-        let rowThreeY = top + ((keyHeight + rowGap) * 2)
-        let thirdLetterWidth = (width - (keySideInset * 2) - (keyGap * 8) - (shiftWidth * 2)) / 7
+        let thirdRowLettersWidth = rowWidth(keyCount: thirdRowLetterButtons.count, keyWidth: letterWidth)
+        let modifierGap = max(keyGap, (width - (keySideInset * 2) - thirdRowLettersWidth - (modifierWidth * 2)) / 2)
+        let lettersStartX = keySideInset + modifierWidth + modifierGap
+        shiftButton?.frame = pixelAligned(CGRect(x: keySideInset, y: rowY(2), width: modifierWidth, height: keyHeight))
+        layoutEvenRow(thirdRowLetterButtons, y: rowY(2), keyWidth: letterWidth, startX: lettersStartX)
 
-        var x = keySideInset
-        shiftButton?.frame = CGRect(x: x, y: rowThreeY, width: shiftWidth, height: keyHeight)
-        x += shiftWidth + keyGap
-
-        for button in thirdRowLetterButtons {
-            button.frame = CGRect(x: x, y: rowThreeY, width: thirdLetterWidth, height: keyHeight)
-            x += thirdLetterWidth + keyGap
-        }
-
-        let deleteFrame = CGRect(x: x, y: rowThreeY, width: shiftWidth, height: keyHeight)
+        let deleteFrame = pixelAligned(CGRect(x: width - keySideInset - modifierWidth, y: rowY(2), width: modifierWidth, height: keyHeight))
         collapsedDeleteFrame = deleteFrame
         if !isScrubbing {
             deletePill.frame = deleteFrame
-            deletePill.layer.cornerRadius = 10
+            deletePill.layer.cornerRadius = keyCornerRadius
             deletePill.backgroundColor = functionKeyBackgroundColor
         }
 
-        let sideControlWidth: CGFloat = 49
-        let emojiWidth: CGFloat = 49
-        let returnWidth: CGFloat = 95
-        let spaceWidth = width - (keySideInset * 2) - (keyGap * 3) - sideControlWidth - emojiWidth - returnWidth
-        numbersButton?.frame = CGRect(x: keySideInset, y: fourthRowTop, width: sideControlWidth, height: keyHeight)
-        emojiButton?.frame = CGRect(x: keySideInset + sideControlWidth + keyGap, y: fourthRowTop, width: emojiWidth, height: keyHeight)
-        spaceButton?.frame = CGRect(x: keySideInset + sideControlWidth + emojiWidth + (keyGap * 2), y: fourthRowTop, width: spaceWidth, height: keyHeight)
-        returnButton?.frame = CGRect(x: width - keySideInset - returnWidth, y: fourthRowTop, width: returnWidth, height: keyHeight)
+        // Bottom row: 123 and emoji match shift's width; return starts where "m" does,
+        // so its left edge lines up with the key above it.
+        let mKeyX = lettersStartX + (CGFloat(thirdRowLetterButtons.count - 1) * (letterWidth + keyGap))
+        let returnX = mKeyX
+        let emojiX = keySideInset + modifierWidth + keyGap
+        let spaceX = emojiX + modifierWidth + keyGap
+        numbersButton?.frame = pixelAligned(CGRect(x: keySideInset, y: rowY(3), width: modifierWidth, height: keyHeight))
+        emojiButton?.frame = pixelAligned(CGRect(x: emojiX, y: rowY(3), width: modifierWidth, height: keyHeight))
+        spaceButton?.frame = pixelAligned(CGRect(x: spaceX, y: rowY(3), width: returnX - keyGap - spaceX, height: keyHeight))
+        returnButton?.frame = pixelAligned(CGRect(x: returnX, y: rowY(3), width: width - keySideInset - returnX, height: keyHeight))
 
         updateKeyShadowPaths()
         deleteButton.frame = deletePill.bounds
+
+        // The readout is centered over the whole key area, whose glyphs hide while scrubbing.
+        scrubHUDHost.view.frame = CGRect(
+            x: keySideInset,
+            y: rowY(0),
+            width: width - (keySideInset * 2),
+            height: (keyHeight * 4) + (rowGap * 3)
+        )
     }
 
-    private func layoutEvenRow(_ buttons: [UIButton], y: CGFloat, sideInset: CGFloat) {
-        guard !buttons.isEmpty else { return }
-        let availableWidth = keyboardContainer.bounds.width - (sideInset * 2) - (keyGap * CGFloat(buttons.count - 1))
-        let keyWidth = availableWidth / CGFloat(buttons.count)
-        var x = sideInset
+    private var rowOneKeyWidth: CGFloat {
+        let count = CGFloat(max(1, firstRowButtons.count))
+        return (keyboardContainer.bounds.width - (keySideInset * 2) - (keyGap * (count - 1))) / count
+    }
 
+    private func rowWidth(keyCount: Int, keyWidth: CGFloat) -> CGFloat {
+        (keyWidth * CGFloat(keyCount)) + (keyGap * CGFloat(max(0, keyCount - 1)))
+    }
+
+    private func layoutEvenRow(_ buttons: [UIButton], y: CGFloat, keyWidth: CGFloat, startX: CGFloat) {
+        var x = startX
         for button in buttons {
-            button.frame = CGRect(x: x, y: y, width: keyWidth, height: keyHeight)
+            button.frame = pixelAligned(CGRect(x: x, y: y, width: keyWidth, height: keyHeight))
             x += keyWidth + keyGap
         }
     }
 
-    private func centeredInset(forKeyCount keyCount: Int) -> CGFloat {
-        let rowOneKeyWidth = (keyboardContainer.bounds.width - (keySideInset * 2) - (keyGap * 9)) / 10
-        let rowWidth = (rowOneKeyWidth * CGFloat(keyCount)) + (keyGap * CGFloat(keyCount - 1))
-        return max(keySideInset, (keyboardContainer.bounds.width - rowWidth) / 2)
+    private func centeredStartX(forKeyCount keyCount: Int) -> CGFloat {
+        let width = rowWidth(keyCount: keyCount, keyWidth: rowOneKeyWidth)
+        return max(keySideInset, (keyboardContainer.bounds.width - width) / 2)
+    }
+
+    /// Snaps both edges to the device pixel grid so key edges and shadows stay crisp.
+    /// Rounding edges (not origin + size) keeps the gaps between keys even.
+    private func pixelAligned(_ rect: CGRect) -> CGRect {
+        let scale = max(1, traitCollection.displayScale)
+        let minX = (rect.minX * scale).rounded() / scale
+        let maxX = (rect.maxX * scale).rounded() / scale
+        let minY = (rect.minY * scale).rounded() / scale
+        let maxY = (rect.maxY * scale).rounded() / scale
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     private func updateKeyShadowPaths() {
@@ -587,9 +802,14 @@ final class KeyboardPrototypeViewController: UIViewController {
         pulse(sender)
     }
 
+    /// Shift's on state was invisible (both colors were the same gray). Use the system
+    /// cues instead: a filled arrow, and letter caps that show the case they'll type.
     private func updateShiftAppearance() {
-        shiftButton?.backgroundColor = isShifted ? keyBackgroundColor : functionKeyBackgroundColor
+        shiftButton?.setImage(UIImage(systemName: isShifted ? "shift.fill" : "shift"), for: .normal)
         shiftButton?.tintColor = keyTextColor
+        for (button, value) in textValueByButton {
+            button.setTitle(isShifted ? value.uppercased() : value, for: .normal)
+        }
     }
 
     private func insertText(_ string: String) {
@@ -642,9 +862,14 @@ final class KeyboardPrototypeViewController: UIViewController {
         scrubDisplayLink = nil
     }
 
-    @objc private func scrubDisplayLinkFired() {
+    @objc private func scrubDisplayLinkFired(_ link: CADisplayLink) {
         guard isScrubbing else { return }
+        let deltaTime = link.targetTimestamp - link.timestamp
         updateScrubDeleting(at: latestScrubTouchLocation)
+        // Both run every frame, even when the finger is still, so the caret and the
+        // trail's tail can finish catching up.
+        glideScrubCaret(deltaTime: deltaTime)
+        updateCaretTrail(deltaTime: deltaTime)
     }
 
     private func beginScrubDeleting(at location: CGPoint) {
@@ -661,13 +886,17 @@ final class KeyboardPrototypeViewController: UIViewController {
         scrubAxis = .inline
         scrubStartLocation = location
         smoothedScrubLocation = location
+        axisReferenceLocation = location
         latestScrubTouchLocation = location
         lastProcessedScrubLocation = nil
+        scrubCaretTargetFrame = nil
         prepareScrubCaretTransitionFromTypingCaret()
         isScrubCaretPositionLocked = true
         captureScrubPreviewState()
         isScrubCaretPositionLocked = false
+        resetScrubHUD()
         animateScrubCaretIn(animated: true)
+        updateCaretTrail(deltaTime: 0, reset: true)
         deletePill.backgroundColor = keyBackgroundColor
         deletePill.clipsToBounds = true
         deleteButton.transform = .identity
@@ -690,14 +919,27 @@ final class KeyboardPrototypeViewController: UIViewController {
 
         let leftDistance = max(0, deleteCenter.x - scrubLocation.x)
         normalizedScrub = min(1, leftDistance / scrubDistance)
-        let nextAxis = axisForScrubLocation(scrubLocation)
-        if nextAxis != scrubAxis {
-            lineScrubAnchorX = nextAxis == .line ? scrubLocation.x : nil
-        }
-        scrubAxis = nextAxis
+        scrubAxis = axisForScrubLocation(scrubLocation)
 
         updatePendingDeletePreview(at: scrubLocation)
         updateScrubGeometry()
+        updateScrubHUD()
+    }
+
+    private func updateScrubHUD() {
+        let hasPendingDeletion = (pendingDeleteRange?.length ?? 0) > 0
+        // Only write on change: @Observable notifies on every set.
+        guard hudModel.isHintVisible == hasPendingDeletion else { return }
+        hudModel.isHintVisible = !hasPendingDeletion
+    }
+
+    /// Shows the hint at scrub start without animating out of the previous session's state.
+    private func resetScrubHUD() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            hudModel.isHintVisible = true
+        }
     }
 
     private func scrubPreviewLocation(for location: CGPoint, immediate: Bool) -> CGPoint {
@@ -716,15 +958,8 @@ final class KeyboardPrototypeViewController: UIViewController {
     }
 
     private func updateScrubGeometry() {
-        let pillWidth = max(deletePill.bounds.width, deleteButtonWidth)
-        let pillHeight = max(deletePill.bounds.height, keyHeight)
         deleteButton.frame = deletePill.bounds
-
-        let deleteCenterInPill = CGPoint(
-            x: pillWidth - (deleteButtonWidth / 2),
-            y: pillHeight / 2
-        )
-        deleteCenter = deletePill.convert(deleteCenterInPill, to: view)
+        deleteCenter = deletePill.convert(CGPoint(x: deletePill.bounds.midX, y: deletePill.bounds.midY), to: view)
         let legacyFullDeleteTargetX = keyboardContainer.convert(
             CGPoint(x: keySideInset + legacyFullDeleteTargetOffset, y: 0),
             to: view
@@ -738,7 +973,9 @@ final class KeyboardPrototypeViewController: UIViewController {
         scrubInlineDeleteRange = inlineDeleteRange(from: selectedRange)
         scrubLineDeleteRange = availableDeleteRange(from: selectedRange)
         scrubLineStartLocations = visualLineStartLocations(in: scrubLineDeleteRange ?? selectedRange)
+        scrubInlineWordStarts = wordStartLocations(in: scrubInlineDeleteRange ?? selectedRange)
         pendingDeleteRange = NSRange(location: NSMaxRange(scrubLineDeleteRange ?? selectedRange), length: 0)
+        pendingLineCount = 0
 
         if selectedRange.length > 0 {
             textView.selectedRange = NSRange(location: NSMaxRange(selectedRange), length: 0)
@@ -761,22 +998,35 @@ final class KeyboardPrototypeViewController: UIViewController {
         }
 
         let caretLocation = selectedRange.location
-        let lineStart = visualLineStartLocation(containing: caretLocation)
+        var lineStart = visualLineStartLocation(containing: caretLocation)
+        if lineStart == caretLocation, caretLocation > 0 {
+            // Caret sits at the start of a line, so there's nothing to its left. Let the
+            // inline scrub reach back through the line break into the previous line.
+            lineStart = visualLineStartLocation(containing: caretLocation - 1)
+        }
         return NSRange(location: lineStart, length: max(0, caretLocation - lineStart))
     }
 
+    /// Line mode is upward-only: the text being consumed is above the caret, so the
+    /// finger moves the same way. Moving down returns to inline mode.
     private func axisForScrubLocation(_ location: CGPoint) -> ScrubAxis {
-        let horizontalDistance = abs(location.x - scrubStartLocation.x)
-        let verticalDistance = abs(location.y - scrubStartLocation.y)
-
         if scrubAxis == .line {
-            return verticalDistance < (axisSwitchThreshold / 2) ? .inline : .line
+            let upwardDistance = scrubStartLocation.y - location.y
+            return upwardDistance < (axisSwitchThreshold / 2) ? .inline : .line
         }
 
-        if verticalDistance > axisSwitchThreshold && verticalDistance > horizontalDistance {
+        // Judge an upward move against where the finger is now, not where the scrub
+        // began, so "drag left, then drag up" works however far left it went.
+        let rise = axisReferenceLocation.y - location.y
+        let sideways = abs(location.x - axisReferenceLocation.x)
+        if rise > axisSwitchThreshold && rise > sideways {
             return .line
         }
 
+        // While the finger travels mostly sideways, the reference follows it.
+        if sideways > abs(location.y - axisReferenceLocation.y) {
+            axisReferenceLocation = location
+        }
         return .inline
     }
 
@@ -792,12 +1042,51 @@ final class KeyboardPrototypeViewController: UIViewController {
     private func updateInlineDeletePreview() {
         guard let availableRange = scrubInlineDeleteRange else { return }
 
+        pendingLineCount = 0
         let pendingCount = pendingInlineDeleteCount(in: availableRange)
-        let pendingLocation = NSMaxRange(availableRange) - pendingCount
+        let rangeEnd = NSMaxRange(availableRange)
+        let pendingLocation = rangeEnd - pendingCount
         let pendingRange = NSRange(location: pendingLocation, length: pendingCount)
-        let caretLocation = pendingCount > 0 ? pendingLocation : NSMaxRange(availableRange)
+        let caretLocation = pendingCount > 0 ? pendingLocation : rangeEnd
         pendingDeleteRange = pendingRange
-        applyDeletePreview(range: pendingRange, caretLocation: caretLocation)
+
+        // Floating caret, like the iOS space-bar cursor: the deletion snaps to whole
+        // characters, but the red caret slides continuously with the finger between
+        // them. When a word or line snap has taken over, it sits on the snapped spot.
+        var floatingRect: CGRect?
+        if availableRange.length > 0, normalizedScrub > 0 {
+            let rawStart = CGFloat(rangeEnd) - (CGFloat(availableRange.length) * min(1, normalizedScrub))
+            let roundedStart = min(rangeEnd, max(availableRange.location, Int(rawStart.rounded(.toNearestOrAwayFromZero))))
+            if roundedStart == pendingLocation {
+                floatingRect = floatingCaretRect(at: rawStart)
+            }
+        }
+        applyDeletePreview(range: pendingRange, caretLocation: caretLocation, caretOverrideRect: floatingRect)
+    }
+
+    /// A caret rect partway between two character positions on the same line.
+    private func floatingCaretRect(at rawLocation: CGFloat) -> CGRect? {
+        let lower = Int(rawLocation.rounded(.down))
+        let upper = lower + 1
+        guard lower >= 0, upper <= textView.textStorage.length,
+              let lowerPosition = textView.position(from: textView.beginningOfDocument, offset: lower),
+              let upperPosition = textView.position(from: textView.beginningOfDocument, offset: upper) else {
+            return nil
+        }
+
+        let lowerRect = textView.systemCaretRect(for: lowerPosition)
+        let upperRect = textView.systemCaretRect(for: upperPosition)
+        guard !lowerRect.isNull, !upperRect.isNull, abs(lowerRect.midY - upperRect.midY) < lowerRect.height / 2 else {
+            return nil
+        }
+
+        let fraction = rawLocation - CGFloat(lower)
+        return CGRect(
+            x: lowerRect.minX + ((upperRect.minX - lowerRect.minX) * fraction),
+            y: lowerRect.minY,
+            width: lowerRect.width,
+            height: lowerRect.height
+        )
     }
 
     private func pendingInlineDeleteCount(in availableRange: NSRange) -> Int {
@@ -808,8 +1097,103 @@ final class KeyboardPrototypeViewController: UIViewController {
             return availableRange.length
         }
 
-        let previewCount = Int((CGFloat(availableRange.length) * normalizedScrub).rounded(.toNearestOrAwayFromZero))
-        return min(availableRange.length, max(0, previewCount))
+        let rangeEnd = NSMaxRange(availableRange)
+        let rawStart = CGFloat(rangeEnd) - (CGFloat(availableRange.length) * normalizedScrub)
+        let pointsPerCharacter = scrubDistance / CGFloat(availableRange.length)
+
+        // When the caret starts just below a line (the range reaches back through a
+        // line break), the spot right after that line's text gets a wide catch zone.
+        // Otherwise, near the delete key the caret flips between the end of the line
+        // above and the start of the next one. Only the last few points of travel,
+        // back at the delete key, return it to the next line (nothing deleted).
+        let text = textView.textStorage.string as NSString
+        var visibleEnd = rangeEnd
+        while visibleEnd > availableRange.location, isLineBreak(text.character(at: visibleEnd - 1)) {
+            visibleEnd -= 1
+        }
+        if visibleEnd < rangeEnd {
+            let travel = (CGFloat(rangeEnd) - rawStart) * pointsPerCharacter
+            let reachesLineEnd = rawStart >= CGFloat(visibleEnd) - (lineBreakCatchRadius / pointsPerCharacter)
+            if travel > lineBreakReleaseDistance, reachesLineEnd {
+                return rangeEnd - visibleEnd
+            }
+        }
+
+        let start = snappedDeleteStart(
+            rawStart: rawStart,
+            wordStarts: scrubInlineWordStarts,
+            lowerBound: availableRange.location,
+            upperBound: rangeEnd,
+            pointsPerCharacter: pointsPerCharacter,
+            lowerBoundSnapRadius: inlineWholeLineSnapRadius
+        )
+        return rangeEnd - start
+    }
+
+    private func isLineBreak(_ character: unichar) -> Bool {
+        character == 10 || character == 13
+    }
+
+    /// True for lines with nothing visible on them, like the gap between paragraphs.
+    private func isBlankLine(from start: Int, to end: Int) -> Bool {
+        let text = textView.textStorage.string as NSString
+        guard start < end, end <= text.length else { return false }
+        return (start..<end).allSatisfy { isWordSeparator(text.character(at: $0)) }
+    }
+
+    /// Maps a fractional deletion start to a character index, pulling it onto a nearby
+    /// word start (or either end of the range) when one is within `wordSnapRadius`
+    /// points of finger travel. Between words it stays at character precision.
+    private func snappedDeleteStart(
+        rawStart: CGFloat,
+        wordStarts: [Int],
+        lowerBound: Int,
+        upperBound: Int,
+        pointsPerCharacter: CGFloat,
+        upperBoundSnapRadius: CGFloat? = nil,
+        lowerBoundSnapRadius: CGFloat? = nil
+    ) -> Int {
+        // An optional wider catch zone at the lower bound (take everything).
+        if let lowerBoundSnapRadius,
+           (rawStart - CGFloat(lowerBound)) * pointsPerCharacter <= lowerBoundSnapRadius {
+            return lowerBound
+        }
+
+        // An optional wider catch zone at the upper bound (keep everything), so a
+        // slightly drifting vertical swipe doesn't nibble the end of the line above.
+        if let upperBoundSnapRadius,
+           (CGFloat(upperBound) - rawStart) * pointsPerCharacter <= upperBoundSnapRadius {
+            return upperBound
+        }
+
+        let candidates = wordStarts + [lowerBound, upperBound]
+        if let nearest = candidates.min(by: { abs(CGFloat($0) - rawStart) < abs(CGFloat($1) - rawStart) }),
+           abs(CGFloat(nearest) - rawStart) * pointsPerCharacter <= wordSnapRadius {
+            return nearest
+        }
+
+        let rounded = Int(rawStart.rounded(.toNearestOrAwayFromZero))
+        return min(upperBound, max(lowerBound, rounded))
+    }
+
+    private func wordStartLocations(in range: NSRange) -> [Int] {
+        let clampedRange = clampedTextRange(range)
+        guard clampedRange.length > 0 else { return [] }
+
+        return (clampedRange.location..<NSMaxRange(clampedRange)).filter { isWordStart($0) }
+    }
+
+    private func isWordStart(_ location: Int) -> Bool {
+        let text = textView.textStorage.string as NSString
+        guard location >= 0, location < text.length, !isWordSeparator(text.character(at: location)) else {
+            return false
+        }
+        return location == 0 || isWordSeparator(text.character(at: location - 1))
+    }
+
+    private func isWordSeparator(_ character: unichar) -> Bool {
+        guard let scalar = UnicodeScalar(character) else { return false }
+        return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 
     private func updateLineDeletePreview(at location: CGPoint) {
@@ -817,6 +1201,7 @@ final class KeyboardPrototypeViewController: UIViewController {
 
         let preview = pendingLineDeletePreview(at: location, in: availableRange)
         pendingDeleteRange = preview.range
+        pendingLineCount = preview.lineCount
         applyDeletePreview(
             range: preview.range,
             caretLocation: preview.caretLocation,
@@ -834,8 +1219,8 @@ final class KeyboardPrototypeViewController: UIViewController {
             )
         }
 
-        let verticalDistance = abs(location.y - scrubStartLocation.y)
-        guard verticalDistance > lineScrubActivationDistance else {
+        let upwardDistance = scrubStartLocation.y - location.y
+        guard upwardDistance > lineScrubActivationDistance else {
             let caretLocation = NSMaxRange(availableRange)
             return LineDeletePreview(
                 range: NSRange(location: caretLocation, length: 0),
@@ -844,16 +1229,33 @@ final class KeyboardPrototypeViewController: UIViewController {
             )
         }
 
+        // `lineCount` whole lines (counting back from the caret) are deleted. The line
+        // just above them is the one the finger's horizontal position trims: at the
+        // delete key it's kept whole, and sliding left eats into it from the end.
+        // One continuous mapping, so the caret only ever moves backward through the text.
         let lineStarts = scrubLineStartLocations.isEmpty ? [availableRange.location] : scrubLineStartLocations
         let lineCount = pendingLineDeleteLineCount(at: location, availableLineCount: lineStarts.count)
-        let startIndex = max(0, lineStarts.count - lineCount)
-        let topLineStart = min(max(availableRange.location, lineStarts[startIndex]), NSMaxRange(availableRange))
-        let topLineEnd = startIndex + 1 < lineStarts.count
-            ? min(max(topLineStart, lineStarts[startIndex + 1]), NSMaxRange(availableRange))
-            : NSMaxRange(availableRange)
+        var aboveIndex = lineStarts.count - lineCount - 1
+        // Blank lines (the gap between paragraphs) have nothing for the caret to sit
+        // after, so step over them: the caret goes straight to the end of the text above.
+        while aboveIndex >= 0, isBlankLine(from: lineStarts[aboveIndex], to: lineStarts[aboveIndex + 1]) {
+            aboveIndex -= 1
+        }
+        guard aboveIndex >= 0 else {
+            // Every line back to the start of the available range.
+            return LineDeletePreview(
+                range: availableRange,
+                caretLocation: availableRange.location,
+                caretOverrideRect: nil,
+                lineCount: lineCount
+            )
+        }
+
+        let aboveLineStart = min(max(availableRange.location, lineStarts[aboveIndex]), NSMaxRange(availableRange))
+        let aboveLineEnd = min(max(aboveLineStart, lineStarts[aboveIndex + 1]), NSMaxRange(availableRange))
         let adjustment = adjustedLineStart(
-            from: topLineStart,
-            to: topLineEnd,
+            from: aboveLineStart,
+            to: aboveLineEnd,
             at: location
         )
         let rangeStart = min(adjustment.rangeStart, NSMaxRange(availableRange))
@@ -861,28 +1263,32 @@ final class KeyboardPrototypeViewController: UIViewController {
         return LineDeletePreview(
             range: NSRange(location: rangeStart, length: NSMaxRange(availableRange) - rangeStart),
             caretLocation: min(adjustment.caretLocation, NSMaxRange(availableRange)),
-            caretOverrideRect: adjustment.caretOverrideRect
+            caretOverrideRect: adjustment.caretOverrideRect,
+            lineCount: lineCount
         )
     }
 
+    /// Fixed distance per line while the finger is on the keyboard, so 1–4 lines are
+    /// precise regardless of document length. Past the keyboard's top edge the rate
+    /// ramps up so a long document is still reachable in one stroke.
     private func pendingLineDeleteLineCount(at location: CGPoint, availableLineCount: Int) -> Int {
         guard availableLineCount > 0 else { return 0 }
 
-        let verticalDistance = abs(location.y - scrubStartLocation.y)
-        guard verticalDistance > lineScrubActivationDistance else { return 0 }
+        let upwardDistance = scrubStartLocation.y - location.y
+        guard upwardDistance > lineScrubActivationDistance else { return 0 }
 
-        let activeDistance = verticalDistance - lineScrubActivationDistance
-        let travelDistance = max(pointsPerLineScrub, keyboardLineScrubTravelDistance() - lineScrubActivationDistance)
-        let progress = min(1, max(0, activeDistance / travelDistance))
-        let easedProgress = CGFloat(pow(Double(progress), lineScrubEasingExponent))
-        let scaledLineCount = Int(ceil(CGFloat(availableLineCount) * easedProgress))
-        return min(availableLineCount, max(1, scaledLineCount))
-    }
+        let activeDistance = upwardDistance - lineScrubActivationDistance
+        let keyboardTravel = max(0, scrubStartLocation.y - keyboardContainer.frame.minY - lineScrubActivationDistance)
+        let effectiveDistance: CGFloat
+        if activeDistance <= keyboardTravel {
+            effectiveDistance = activeDistance
+        } else {
+            let beyond = activeDistance - keyboardTravel
+            effectiveDistance = keyboardTravel + (beyond * (1 + (beyond / lineAccelerationDistance)))
+        }
 
-    private func keyboardLineScrubTravelDistance() -> CGFloat {
-        let topDistance = max(0, scrubStartLocation.y - keyboardContainer.frame.minY)
-        let bottomDistance = max(0, keyboardContainer.frame.maxY - scrubStartLocation.y)
-        return max(pointsPerLineScrub, topDistance, bottomDistance)
+        let lineCount = 1 + Int(effectiveDistance / pointsPerLineStep)
+        return min(availableLineCount, lineCount)
     }
 
     private func adjustedLineStart(from lineStart: Int, to lineEnd: Int, at location: CGPoint) -> LineStartAdjustment {
@@ -891,28 +1297,33 @@ final class KeyboardPrototypeViewController: UIViewController {
             return LineStartAdjustment(rangeStart: lineStart, caretLocation: lineEnd, caretOverrideRect: nil)
         }
 
-        let lineEndCaretLocation = caretLocationForLineEnd(lineEnd, lineStart: lineStart)
-        let lineEndCaretRect = caretOverrideRectAtVisualLineEnd(from: lineStart, to: lineEnd)
-        let anchorX = lineScrubAnchorX ?? scrubStartLocation.x
-        let horizontalDistance = abs(location.x - anchorX)
-        guard horizontalDistance >= lineHorizontalAdjustmentThreshold else {
-            return LineStartAdjustment(
-                rangeStart: lineStart,
-                caretLocation: lineEndCaretLocation,
-                caretOverrideRect: lineEndCaretRect
-            )
-        }
-
         let leftTargetX = deleteCenter.x - scrubDistance
         let horizontalProgress = min(1, max(0, (location.x - leftTargetX) / scrubDistance))
-        let adjustedOffset = Int((CGFloat(lineLength) * horizontalProgress).rounded(.toNearestOrAwayFromZero))
-        let adjustedLocation = min(lineEnd, lineStart + adjustedOffset)
-        let adjustedCaretRect = adjustedLocation >= lineEnd ? lineEndCaretRect : nil
+        let adjustedLocation = snappedDeleteStart(
+            rawStart: CGFloat(lineStart) + (CGFloat(lineLength) * horizontalProgress),
+            wordStarts: wordStartLocations(in: NSRange(location: lineStart, length: lineLength)),
+            lowerBound: lineStart,
+            upperBound: lineEnd,
+            pointsPerCharacter: scrubDistance / CGFloat(lineLength),
+            upperBoundSnapRadius: lineKeepSnapRadius
+        )
+
+        guard adjustedLocation < lineEnd else {
+            // Kept whole: the caret sits at the end of its visible text, and the
+            // deletion starts right there (taking the trailing space or line break),
+            // so releasing leaves the caret exactly where it was shown.
+            let visibleEnd = caretLocationForLineEnd(lineEnd, lineStart: lineStart)
+            return LineStartAdjustment(
+                rangeStart: visibleEnd,
+                caretLocation: visibleEnd,
+                caretOverrideRect: caretOverrideRectAtVisualLineEnd(from: lineStart, to: lineEnd)
+            )
+        }
 
         return LineStartAdjustment(
             rangeStart: adjustedLocation,
             caretLocation: adjustedLocation,
-            caretOverrideRect: adjustedCaretRect
+            caretOverrideRect: nil
         )
     }
 
@@ -985,6 +1396,17 @@ final class KeyboardPrototypeViewController: UIViewController {
               lineRect.isNull == false,
               lineRect.isEmpty == false else {
             return nil
+        }
+
+        // Prefer UIKit's own caret position for this index so the red caret lands
+        // exactly where the black one would, with no sideways nudge. Only fall back
+        // to glyph geometry if UIKit would put it on a different line.
+        if let position = textView.position(from: textView.beginningOfDocument, offset: visibleEnd) {
+            let systemRect = textView.systemCaretRect(for: position)
+            let lineMidY = textView.textContainerInset.top + lineRect.midY
+            if !systemRect.isNull, !systemRect.isEmpty, abs(systemRect.midY - lineMidY) < lineRect.height / 2 {
+                return systemRect
+            }
         }
 
         let caretWidth: CGFloat = 2
@@ -1073,6 +1495,7 @@ final class KeyboardPrototypeViewController: UIViewController {
         caretLocation: Int? = nil,
         caretOverrideRect: CGRect? = nil
     ) {
+        let selectedRange = textView.selectedRange
         let textLength = textView.textStorage.length
         let previewRange = clampedTextRange(range, textLength: textLength)
         let previousRange = clampedTextRange(appliedPreviewRange, textLength: textLength)
@@ -1103,13 +1526,16 @@ final class KeyboardPrototypeViewController: UIViewController {
         if let caretLocation {
             let caretRange = clampedTextRange(NSRange(location: caretLocation, length: 0), textLength: textLength)
             textView.overrideCaretRect = caretOverrideRect
-            if scrubCaretLocation != caretRange.location {
-                scrubCaretLocation = caretRange.location
+            if textView.selectedRange != caretRange {
+                textView.selectedRange = caretRange
                 textView.scrollRangeToVisible(caretRange)
             }
         } else {
             textView.overrideCaretRect = nil
-            scrubCaretLocation = nil
+            let restoredRange = clampedTextRange(selectedRange, textLength: textLength)
+            if textView.selectedRange != restoredRange {
+                textView.selectedRange = restoredRange
+            }
         }
         updateScrubCaretView()
     }
@@ -1152,14 +1578,15 @@ final class KeyboardPrototypeViewController: UIViewController {
         scrubInlineDeleteRange = nil
         scrubLineDeleteRange = nil
         scrubLineStartLocations = []
+        scrubInlineWordStarts = []
+        pendingLineCount = 0
         scrubAxis = .inline
         scrubStartLocation = .zero
         smoothedScrubLocation = .zero
-        lineScrubAnchorX = nil
         pendingDeleteRange = nil
         isScrubCaretPositionLocked = false
-        scrubCaretLocation = nil
         lastProcessedScrubLocation = nil
+        scrubCaretTargetFrame = nil
     }
 
     private func clampedTextRange(_ range: NSRange, textLength: Int? = nil) -> NSRange {
@@ -1201,7 +1628,7 @@ final class KeyboardPrototypeViewController: UIViewController {
 
         let resetViews = {
             self.deletePill.frame = self.collapsedDeleteFrame
-            self.deletePill.layer.cornerRadius = 10
+            self.deletePill.layer.cornerRadius = self.keyCornerRadius
             self.deletePill.backgroundColor = self.functionKeyBackgroundColor
             self.deleteButton.frame = self.deletePill.bounds
             self.updateScrubGeometry()
@@ -1233,6 +1660,13 @@ final class KeyboardPrototypeViewController: UIViewController {
             for glyphView in self.keyGlyphViews {
                 glyphView.alpha = hidden ? 0 : 1
             }
+            self.scrubHUDHost.view.alpha = hidden ? 1 : 0
+            self.caretTrailHost.view.alpha = hidden ? 1 : 0
+            // Fade the key caps back while scrubbing so the keyboard reads as a surface.
+            for key in self.allKeyButtons {
+                key.alpha = hidden ? self.scrubKeyAlpha : 1
+            }
+            self.deleteButton.tintColor = hidden ? self.scrubCaretColor : self.keyTextColor
         }
 
         guard animated else {

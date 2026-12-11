@@ -1,13 +1,13 @@
 //
-//  drag_deleteUITestsLaunchTests.swift
-//  drag-deleteUITests
+//  keyboard_deleteUITestsLaunchTests.swift
+//  keyboard-deleteUITests
 //
 //  Created by Michael Lee on 6/6/26.
 //
 
 import XCTest
 
-final class drag_deleteUITestsLaunchTests: XCTestCase {
+final class keyboard_deleteUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true
