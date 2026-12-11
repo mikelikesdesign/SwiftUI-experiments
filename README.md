@@ -97,7 +97,7 @@ An animated globe with an interesting pattern
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/globe) | [Demo](https://x.com/mikelikesdesign/status/1735257785926050202)
 
 ## keyboard delete
-A keyboard prototype that lets you drag from the delete key to preview and remove text. Drag left and right to trim the current line, or drag up and down to delete whole lines
+A prototype that lets you scrub the delete key to preview and remove text
 
 ![Dragging from the delete key to preview and remove text](keyboard-delete/keyboard-delete.gif)
 
