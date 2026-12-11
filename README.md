@@ -99,8 +99,6 @@ An animated globe with an interesting pattern
 ## keyboard delete
 A prototype that lets you scrub the delete key to preview and remove text
 
-![Dragging from the delete key to preview and remove text](keyboard-delete/keyboard-delete.gif)
-
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/keyboard-delete) | [Demo](https://x.com/mikelikesdesign/status/2127939530263343247)
 
 This exploration was initially inspired by the [work](https://x.com/eliguerron/status/2052638041421058160) of Elí Guerrón.
