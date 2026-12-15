@@ -186,27 +186,27 @@ struct MonthlyStepsPage: View {
     var body: some View {
         ChartPage(
             headline: Text("You walked \(Text("\(julySteps)").bold()) steps this month. That's your highest month yet."),
-            foreground: .black,
-            background: .white
+            foreground: .monthlyInk,
+            background: Color(hex: "FFF1E6")
         ) { progress in
             Chart(monthlySteps) { data in
                 BarMark(
                     x: .value("Month", data.month),
                     y: .value("Steps", Double(data.steps) * progress)
                 )
-                .foregroundStyle((data.month == "Jul" ? Color.black : Color.gray).opacity(0.5).gradient)
+                .foregroundStyle(Color.monthlyOrange.opacity(data.month == "Jul" ? 1 : 0.4).gradient)
                 .cornerRadius(12)
                 .annotation(position: .top) {
                     if data.month == "Jul" {
-                        ValueLabel(steps: data.steps, color: .black)
+                        ValueLabel(steps: data.steps, color: .monthlyInk)
                     }
                 }
                 .accessibilityLabel(data.month)
                 .accessibilityValue("\(data.steps) steps")
             }
             .chartYScale(domain: 0...90_000)
-            .chartXAxis { categoryAxis(color: .black.opacity(0.6)) }
-            .chartYAxis { stepsAxis(values: monthlyTicks, color: .black.opacity(0.6)) }
+            .chartXAxis { categoryAxis(color: .monthlyInk) }
+            .chartYAxis { stepsAxis(values: monthlyTicks, color: .monthlyInk) }
         }
     }
 }
@@ -534,12 +534,14 @@ let activityData = [
 // MARK: - Colors
 
 extension Color {
+    static let monthlyOrange = Color(hex: "F26B1D")
     static let progressGreen = Color(hex: "76A32C")
     static let goalBlue = Color(hex: "1E25FF")
     static let activityBlue = Color(hex: "156C8A")
     static let forecastTeal = Color(hex: "01ACA1")
 
-    // Darker steps of the two lighter hues, so text reaches a 4.5:1 contrast ratio.
+    // Darker steps of the lighter hues, so text reaches a 4.5:1 contrast ratio.
+    static let monthlyInk = Color(hex: "9A3F0A")
     static let progressInk = Color(hex: "4F7313")
     static let forecastInk = Color(hex: "00736B")
 
