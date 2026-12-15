@@ -243,7 +243,12 @@ struct ProgressPage: View {
                     .accessibilityValue("\(data.steps) steps in total")
                 }
 
-                RuleMark(y: .value("Goal", julyGoal))
+                // Runs from the first day to the last, so it stays level with the edges of the area.
+                RuleMark(
+                    xStart: .value("Day", 1),
+                    xEnd: .value("Day", cumulativeStepsJuly.count),
+                    y: .value("Goal", julyGoal)
+                )
                     .foregroundStyle(Color.progressInk)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     .annotation(position: .top, alignment: .leading) {
