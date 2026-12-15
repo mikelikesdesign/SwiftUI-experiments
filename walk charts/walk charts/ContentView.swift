@@ -212,12 +212,11 @@ struct MonthlyStepsPage: View {
 }
 
 struct ProgressPage: View {
-    private static let goal = 50_000
-    private static let goalDay = cumulativeStepsJuly.first { $0.steps >= goal }?.day ?? cumulativeStepsJuly.count
+    private static let goalDay = cumulativeStepsJuly.first { $0.steps >= julyGoal }?.day ?? cumulativeStepsJuly.count
 
     var body: some View {
         ChartPage(
-            headline: Text("This month, you \(Text("reached \(julySteps) steps,").bold()) exceeding your \(Self.goal) goal by day \(Self.goalDay) and continuing to build momentum."),
+            headline: Text("This month, you \(Text("reached \(julySteps) steps,").bold()) exceeding your \(julyGoal) goal by day \(Self.goalDay) and continuing to build momentum."),
             foreground: .progressInk,
             background: Color(hex: "F4F9E1")
         ) { progress in
@@ -244,16 +243,16 @@ struct ProgressPage: View {
                     .accessibilityValue("\(data.steps) steps in total")
                 }
 
-                RuleMark(y: .value("Goal", Self.goal))
+                RuleMark(y: .value("Goal", julyGoal))
                     .foregroundStyle(Color.progressInk)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     .annotation(position: .top, alignment: .leading) {
-                        Text("Goal \(Self.goal)")
+                        Text("Goal \(julyGoal)")
                             .font(.footnote.bold())
                             .foregroundStyle(Color.progressInk)
                     }
                     .accessibilityLabel("Goal")
-                    .accessibilityValue("\(Self.goal) steps, passed on July \(Self.goalDay)")
+                    .accessibilityValue("\(julyGoal) steps, passed on July \(Self.goalDay)")
 
                 if let last = cumulativeStepsJuly.last {
                     PointMark(
@@ -307,11 +306,9 @@ struct ProgressPage: View {
 }
 
 struct GoalPage: View {
-    private static let goal = 100_000
-
     var body: some View {
         ChartPage(
-            headline: Text("In order to meet your goal of walking \(Text("\(Self.goal)").bold()) steps this month, you need to walk \(Text("\(Self.goal - julySteps)").bold()) more."),
+            headline: Text("You beat your goal of walking \(Text("\(julyGoal)").bold()) steps this month by \(Text("\(julySteps - julyGoal)").bold()) steps."),
             foreground: .goalBlue,
             background: Color(hex: "E8E9FF")
         ) { progress in
@@ -320,7 +317,7 @@ struct GoalPage: View {
                     x: .value("Label", "Current"),
                     y: .value("Steps", Double(julySteps) * progress)
                 )
-                .foregroundStyle(Color(hex: "A1A4FF"))
+                .foregroundStyle(Color.goalBlue)
                 .cornerRadius(16)
                 .annotation(position: .top) {
                     ValueLabel(steps: julySteps, color: .goalBlue)
@@ -330,17 +327,17 @@ struct GoalPage: View {
 
                 BarMark(
                     x: .value("Label", "Goal"),
-                    y: .value("Steps", Double(Self.goal) * progress)
+                    y: .value("Steps", Double(julyGoal) * progress)
                 )
-                .foregroundStyle(Color.goalBlue)
+                .foregroundStyle(Color(hex: "A1A4FF"))
                 .cornerRadius(16)
                 .annotation(position: .top) {
-                    ValueLabel(steps: Self.goal, color: .goalBlue)
+                    ValueLabel(steps: julyGoal, color: .goalBlue)
                 }
                 .accessibilityLabel("Goal")
-                .accessibilityValue("\(Self.goal) steps")
+                .accessibilityValue("\(julyGoal) steps")
             }
-            .chartYScale(domain: 0...112_000)
+            .chartYScale(domain: 0...67_000)
             .chartXAxis { categoryAxis(color: .goalBlue) }
             // Both bars carry their exact value, so a step axis would only repeat them.
             .chartYAxis {
@@ -413,7 +410,7 @@ struct ActivitiesPage: View {
 }
 
 struct ForecastPage: View {
-    private static let forecast = StepData(month: "Aug", steps: 75_000)
+    private static let forecast = StepData(month: "Aug", steps: 63_000)
 
     var body: some View {
         ChartPage(
@@ -502,6 +499,7 @@ let dailyStepsJuly = [
 ]
 
 let julySteps = dailyStepsJuly.reduce(0, +)
+let julyGoal = 50_000
 
 let cumulativeStepsJuly: [CumulativeStepData] = {
     var total = 0
