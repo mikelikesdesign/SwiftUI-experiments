@@ -443,30 +443,12 @@ struct ForecastPage: View {
             .chartYScale(domain: 0...90_000)
             .chartXAxis { categoryAxis(color: .forecastInk) }
             .chartYAxis { stepsAxis(values: monthlyTicks, color: .forecastInk) }
-        } footer: {
-            HStack(spacing: 16) {
-                key("Actual", fill: Self.actualFill)
-                key("Forecast", fill: Self.forecastFill)
-            }
-            .frame(maxWidth: .infinity)
         }
     }
 
     // Solid bars are steps already walked. The forecast is lighter because it hasn't happened yet.
     private static let actualFill = Color.forecastTeal.gradient
     private static let forecastFill = Color.forecastTeal.opacity(0.35).gradient
-
-    private func key(_ name: LocalizedStringKey, fill: AnyGradient) -> some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(fill)
-                .frame(width: 14, height: 14)
-            Text(name)
-                .font(.caption)
-                .foregroundStyle(Color.forecastInk)
-        }
-        .accessibilityElement(children: .combine)
-    }
 }
 
 // MARK: - Data
