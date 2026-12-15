@@ -73,8 +73,6 @@ extension EnvironmentValues {
 /// and an optional footer.
 struct ChartPage<ChartContent: View, Footer: View>: View {
     let headline: Text
-    /// Says what the chart measures, and over what period.
-    let caption: Text
     let foreground: Color
     let background: Color
     @ViewBuilder let chart: (_ progress: Double) -> ChartContent
@@ -91,16 +89,10 @@ struct ChartPage<ChartContent: View, Footer: View>: View {
                 .font(.system(size: headlineSize))
                 .foregroundStyle(foreground)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 12) {
-                caption
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(foreground)
-                    .fixedSize(horizontal: false, vertical: true)
-                chart(reduceMotion ? 1 : progress)
-                    .frame(minHeight: 160, maxHeight: 300)
-            }
-            .padding(.top, 16)
-            .layoutPriority(1)
+            chart(reduceMotion ? 1 : progress)
+                .frame(minHeight: 160, maxHeight: 300)
+                .padding(.top, 44)
+                .layoutPriority(1)
             footer
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -130,12 +122,11 @@ struct ChartPage<ChartContent: View, Footer: View>: View {
 extension ChartPage where Footer == EmptyView {
     init(
         headline: Text,
-        caption: Text,
         foreground: Color,
         background: Color,
         @ViewBuilder chart: @escaping (_ progress: Double) -> ChartContent
     ) {
-        self.init(headline: headline, caption: caption, foreground: foreground, background: background, chart: chart) {
+        self.init(headline: headline, foreground: foreground, background: background, chart: chart) {
             EmptyView()
         }
     }
@@ -195,7 +186,6 @@ struct MonthlyStepsPage: View {
     var body: some View {
         ChartPage(
             headline: Text("You walked \(Text("\(julySteps)").bold()) steps this month. That's your highest month yet."),
-            caption: Text("Steps per month, March to July"),
             foreground: .black,
             background: .white
         ) { progress in
@@ -228,7 +218,6 @@ struct ProgressPage: View {
     var body: some View {
         ChartPage(
             headline: Text("This month, you \(Text("reached \(julySteps) steps,").bold()) exceeding your \(Self.goal) goal by day \(Self.goalDay) and continuing to build momentum."),
-            caption: Text("Running total of steps, July 1 to 31"),
             foreground: .progressInk,
             background: Color(hex: "F4F9E1")
         ) { progress in
@@ -323,7 +312,6 @@ struct GoalPage: View {
     var body: some View {
         ChartPage(
             headline: Text("In order to meet your goal of walking \(Text("\(Self.goal)").bold()) steps this month, you need to walk \(Text("\(Self.goal - julySteps)").bold()) more."),
-            caption: Text("Steps in July compared with your goal"),
             foreground: .goalBlue,
             background: Color(hex: "E8E9FF")
         ) { progress in
@@ -368,7 +356,6 @@ struct ActivitiesPage: View {
     var body: some View {
         ChartPage(
             headline: Text("Your steps come from \(Text("various activities.").bold()) Most steps were accumulated from casual walking."),
-            caption: Text("Share of July steps by activity"),
             foreground: .activityBlue,
             background: Color(hex: "EBF5F7")
         ) { progress in
@@ -431,7 +418,6 @@ struct ForecastPage: View {
     var body: some View {
         ChartPage(
             headline: Text("If you continue on this growth trajectory, you'll be walking \(Text("\(Self.forecast.steps)").bold()) steps in August."),
-            caption: Text("Steps per month, with a forecast for August"),
             foreground: .forecastInk,
             background: Color(hex: "D9F8F6")
         ) { progress in
