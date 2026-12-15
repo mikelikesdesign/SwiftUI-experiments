@@ -32,7 +32,7 @@ struct ContentView: View {
                         PagerState(offset: -proxy.frame(in: .scrollView(axis: .vertical)).minY, pageHeight: pageHeight)
                     } action: { new in
                         if new.pageHeight != pager.pageHeight {
-                            // Rotating resizes every page, so line the current one up again.
+                            // Resizing the window on iPad resizes every page, so line the current one up again.
                             let page = pager.page
                             Task { scrollProxy.scrollTo(page, anchor: .top) }
                         }
@@ -82,37 +82,27 @@ struct ChartPage<ChartContent: View, Footer: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pageInsets) private var pageInsets
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .title2) private var headlineSize: CGFloat = 24
     @State private var progress = 0.0
 
     var body: some View {
-        // Landscape phones are too short to stack the footer under the chart.
-        let isCompact = verticalSizeClass == .compact
-        let chartLayout = isCompact
-            ? AnyLayout(HStackLayout(spacing: 24))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
-
         VStack(alignment: .leading, spacing: 20) {
             headline
                 .font(.system(size: headlineSize))
                 .foregroundStyle(foreground)
                 .fixedSize(horizontal: false, vertical: true)
-            chartLayout {
-                VStack(alignment: .leading, spacing: 12) {
-                    caption
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(foreground)
-                        .fixedSize(horizontal: false, vertical: true)
-                    chart(reduceMotion ? 1 : progress)
-                        .frame(minHeight: 160, maxHeight: 300)
-                }
-                .padding(.top, isCompact ? 0 : 16)
-                .layoutPriority(isCompact ? 0 : 1)
-                footer
+            VStack(alignment: .leading, spacing: 12) {
+                caption
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(foreground)
                     .fixedSize(horizontal: false, vertical: true)
+                chart(reduceMotion ? 1 : progress)
+                    .frame(minHeight: 160, maxHeight: 300)
             }
+            .padding(.top, 16)
             .layoutPriority(1)
+            footer
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding()
