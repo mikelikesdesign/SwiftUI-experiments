@@ -442,10 +442,11 @@ struct ForecastPage: View {
             .chartXAxis { categoryAxis(color: .forecastInk) }
             .chartYAxis { stepsAxis(values: monthlyTicks, color: .forecastInk) }
         } footer: {
-            HStack(spacing: 20) {
+            HStack(spacing: 16) {
                 key("Actual", fill: Self.actualFill)
                 key("Forecast", fill: Self.forecastFill)
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -454,12 +455,12 @@ struct ForecastPage: View {
     private static let forecastFill = Color.forecastTeal.opacity(0.35).gradient
 
     private func key(_ name: LocalizedStringKey, fill: AnyGradient) -> some View {
-        HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 4)
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 3)
                 .fill(fill)
-                .frame(width: 20, height: 20)
+                .frame(width: 14, height: 14)
             Text(name)
-                .font(.footnote)
+                .font(.caption)
                 .foregroundStyle(Color.forecastInk)
         }
         .accessibilityElement(children: .combine)
