@@ -187,14 +187,14 @@ struct MonthlyStepsPage: View {
         ChartPage(
             headline: Text("You walked \(Text("\(julySteps)").bold()) steps this month. That's your highest month yet."),
             foreground: .monthlyInk,
-            background: Color(hex: "FFF1E6")
+            background: Color(hex: "E5F2FD")
         ) { progress in
             Chart(monthlySteps) { data in
                 BarMark(
                     x: .value("Month", data.month),
                     y: .value("Steps", Double(data.steps) * progress)
                 )
-                .foregroundStyle(Color.monthlyOrange.opacity(data.month == "Jul" ? 1 : 0.4).gradient)
+                .foregroundStyle(Color.monthlyBlue.opacity(data.month == "Jul" ? 1 : 0.4).gradient)
                 .cornerRadius(12)
                 .annotation(position: .top) {
                     if data.month == "Jul" {
@@ -534,14 +534,14 @@ let activityData = [
 // MARK: - Colors
 
 extension Color {
-    static let monthlyOrange = Color(hex: "F26B1D")
+    static let monthlyBlue = Color(hex: "1E88E5")
     static let progressGreen = Color(hex: "76A32C")
     static let goalBlue = Color(hex: "1E25FF")
     static let activityBlue = Color(hex: "156C8A")
     static let forecastTeal = Color(hex: "01ACA1")
 
     // Darker steps of the lighter hues, so text reaches a 4.5:1 contrast ratio.
-    static let monthlyInk = Color(hex: "9A3F0A")
+    static let monthlyInk = Color(hex: "0F4F8F")
     static let progressInk = Color(hex: "4F7313")
     static let forecastInk = Color(hex: "00736B")
 
