@@ -8,562 +8,335 @@
 import SwiftUI
 import Charts
 
-class PageVisibilityManager: ObservableObject {
-    @Published var visiblePageIndex: Int = 0
-    @Published var animationTrigger: UUID = UUID()
-    
-    func pageBecameVisible(_ index: Int) {
-        visiblePageIndex = index
-        animationTrigger = UUID()
-    }
-}
-
 struct ContentView: View {
-    @StateObject private var pageVisibilityManager = PageVisibilityManager()
-    @State private var currentPage = 0
-    
+    @State private var pager = PagerState(offset: 0, pageHeight: 0)
+
     var body: some View {
-        VerticalPageViewController(
-            pages: [
-                AnyView(FirstPage(pageIndex: 0, visibilityManager: pageVisibilityManager)),
-                AnyView(AreaChartPage(pageIndex: 1, visibilityManager: pageVisibilityManager)),
-                AnyView(SecondPage(pageIndex: 2, visibilityManager: pageVisibilityManager)),
-                AnyView(DonutChartPage(pageIndex: 3, visibilityManager: pageVisibilityManager)),
-                AnyView(ThirdPage(pageIndex: 4, visibilityManager: pageVisibilityManager))
-            ],
-            currentPage: $currentPage,
-            pageChanged: { newPage in
-                pageVisibilityManager.pageBecameVisible(newPage)
+        GeometryReader { geometry in
+            let insets = geometry.safeAreaInsets
+            let pageHeight = geometry.size.height + insets.top + insets.bottom
+
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical) {
+                    VStack(spacing: 0) {
+                        Group {
+                            MonthlyStepsPage().id(0)
+                            ProgressPage().id(1)
+                            GoalPage().id(2)
+                            ActivitiesPage().id(3)
+                            ForecastPage().id(4)
+                        }
+                        .frame(height: pageHeight)
+                    }
+                    .onGeometryChange(for: PagerState.self) { proxy in
+                        PagerState(offset: -proxy.frame(in: .scrollView(axis: .vertical)).minY, pageHeight: pageHeight)
+                    } action: { new in
+                        if new.pageHeight != pager.pageHeight {
+                            // Rotating resizes every page, so line the current one up again.
+                            let page = pager.page
+                            Task { scrollProxy.scrollTo(page, anchor: .top) }
+                        }
+                        pager = new
+                    }
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollIndicators(.hidden)
+                .ignoresSafeArea()
+                .environment(\.pageInsets, insets)
             }
-        )
-        .edgesIgnoringSafeArea(.all)
+        }
+        // Pages can't scroll internally, so stop growing text before it pushes content off the page.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Every page has a fixed light background, so keep the axis labels and status bar dark.
+        .preferredColorScheme(.light)
     }
 }
 
-struct VerticalPageViewController: UIViewControllerRepresentable {
-    var pages: [AnyView]
-    @Binding var currentPage: Int
-    var pageChanged: (Int) -> Void
+private struct PagerState: Equatable {
+    let page: Int
+    let pageHeight: CGFloat
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    init(offset: CGFloat, pageHeight: CGFloat) {
+        self.page = pageHeight > 0 ? Int((offset / pageHeight).rounded()) : 0
+        self.pageHeight = pageHeight
     }
+}
 
-    func makeUIViewController(context: Context) -> UIPageViewController {
-        let pageViewController = UIPageViewController(
-            transitionStyle: .scroll,
-            navigationOrientation: .vertical)
-        pageViewController.dataSource = context.coordinator
-        pageViewController.delegate = context.coordinator
-        let initialController = context.coordinator.createController(for: currentPage)
-        pageViewController.setViewControllers(
-            [initialController],
-            direction: .forward,
-            animated: true)
-        return pageViewController
-    }
+// MARK: - Shared page layout
 
-    func updateUIViewController(_ pageViewController: UIPageViewController, context: Context) {
-        context.coordinator.parent = self
-        if let currentVC = pageViewController.viewControllers?.first,
-           let currentIndex = context.coordinator.getIndex(for: currentVC),
-           currentIndex != currentPage {
-            let newController = context.coordinator.createController(for: currentPage)
-            pageViewController.setViewControllers(
-                [newController],
-                direction: currentPage > currentIndex ? .forward : .reverse,
-                animated: true)
-        }
-    }
+extension EnvironmentValues {
+    /// Safe area insets that each full-bleed page applies to its own content.
+    @Entry var pageInsets = EdgeInsets()
+}
 
-    class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
-        var parent: VerticalPageViewController
-        var controllerToIndex: [UIViewController: Int] = [:]
-        
-        init(_ pageViewController: VerticalPageViewController) {
-            parent = pageViewController
-        }
-        
-        func getIndex(for viewController: UIViewController) -> Int? {
-            return controllerToIndex[viewController]
-        }
-        
-        func createController(for index: Int) -> UIViewController {
-            let controller = UIHostingController(rootView: parent.pages[index])
-            controllerToIndex[controller] = index
-            return controller
-        }
+/// A full-screen page with a headline, a chart that grows in when the page arrives,
+/// and an optional footer.
+struct ChartPage<ChartContent: View, Footer: View>: View {
+    let headline: Text
+    let foreground: Color
+    let background: Color
+    @ViewBuilder let chart: (_ progress: Double) -> ChartContent
+    @ViewBuilder let footer: Footer
 
-        func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
-            guard let currentIndex = controllerToIndex[viewController] else {
-                let currentIndex = parent.currentPage
-                if currentIndex == 0 { return nil }
-                return createController(for: currentIndex - 1)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pageInsets) private var pageInsets
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .title2) private var headlineSize: CGFloat = 24
+    @State private var progress = 0.0
+
+    var body: some View {
+        // Landscape phones are too short to stack the footer under the chart.
+        let isCompact = verticalSizeClass == .compact
+        let chartLayout = isCompact
+            ? AnyLayout(HStackLayout(spacing: 24))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+
+        VStack(alignment: .leading, spacing: 20) {
+            headline
+                .font(.system(size: headlineSize))
+                .foregroundStyle(foreground)
+                .fixedSize(horizontal: false, vertical: true)
+            chartLayout {
+                chart(reduceMotion ? 1 : progress)
+                    .frame(minHeight: 160, maxHeight: 300)
+                    .padding(.top, isCompact ? 0 : 44)
+                    .layoutPriority(isCompact ? 0 : 1)
+                footer
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if currentIndex == 0 { return nil }
-            return createController(for: currentIndex - 1)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
         }
-
-        func pageViewController(_ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController? {
-            guard let currentIndex = controllerToIndex[viewController] else {
-                let currentIndex = parent.currentPage
-                if currentIndex + 1 >= parent.pages.count { return nil }
-                return createController(for: currentIndex + 1)
-            }
-            if currentIndex + 1 >= parent.pages.count { return nil }
-            return createController(for: currentIndex + 1)
-        }
-
-        func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
-            if completed,
-               let visibleViewController = pageViewController.viewControllers?.first,
-               let index = controllerToIndex[visibleViewController] {
-                parent.currentPage = index
-                parent.pageChanged(index)
+        .padding()
+        .padding(pageInsets)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(background)
+        .onGeometryChange(for: PagePosition.self) { proxy in
+            PagePosition(offset: proxy.frame(in: .scrollView(axis: .vertical)).minY, height: proxy.size.height)
+        } action: { position in
+            switch position {
+            case .offscreen:
+                // Reset out of sight, so a finished chart never blanks while it is visible.
+                progress = 0
+            case .settling:
+                break
+            case .current:
+                withAnimation(.easeInOut(duration: 1)) {
+                    progress = 1
+                }
             }
         }
     }
 }
 
-struct FirstPage: View {
-    let pageIndex: Int
-    @ObservedObject var visibilityManager: PageVisibilityManager
-    @State private var animationProgress: CGFloat = 0
-    
+extension ChartPage where Footer == EmptyView {
+    init(
+        headline: Text,
+        foreground: Color,
+        background: Color,
+        @ViewBuilder chart: @escaping (_ progress: Double) -> ChartContent
+    ) {
+        self.init(headline: headline, foreground: foreground, background: background, chart: chart) {
+            EmptyView()
+        }
+    }
+}
+
+private enum PagePosition: Equatable {
+    case offscreen, settling, current
+
+    init(offset: CGFloat, height: CGFloat) {
+        let distance = height > 0 ? abs(offset) / height : 1
+        if distance < 0.1 {
+            self = .current
+        } else if distance < 0.99 {
+            self = .settling
+        } else {
+            self = .offscreen
+        }
+    }
+}
+
+/// Leading step-count axis, labelled in thousands.
+func stepsAxis(values: AxisMarkValues = .automatic, color: Color) -> some AxisContent {
+    AxisMarks(position: .leading, values: values) { value in
+        AxisGridLine().foregroundStyle(color.opacity(0.2))
+        AxisTick().foregroundStyle(color)
+        AxisValueLabel {
+            if let steps = value.as(Int.self) {
+                Text("\(steps / 1000)k")
+                    .foregroundStyle(color)
+            }
+        }
+    }
+}
+
+// MARK: - Pages
+
+struct MonthlyStepsPage: View {
     var body: some View {
-        ZStack {
-            Color.white.edgesIgnoringSafeArea(.all)
-            
-            VStack(alignment: .leading, spacing: 20) {
-                headerText
-                Spacer().frame(height: 24)
-                stepsChart
-                Spacer()
-            }
-            .padding()
-        }
-        .onChange(of: visibilityManager.visiblePageIndex) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onChange(of: visibilityManager.animationTrigger) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onAppear {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-    }
-    
-    private func triggerAnimation() {
-        animationProgress = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut(duration: 1)) {
-                animationProgress = 1
-            }
-        }
-    }
-    
-    private var headerText: some View {
-        (Text("You walked ")
-        + Text("59,500").bold()
-        + Text(" steps this month. That's your highest month yet."))
-        .font(.system(size: 24))
-        .foregroundColor(.black)
-    }
-    
-    private var stepsChart: some View {
-        Chart {
-            ForEach(monthlySteps) { data in
+        ChartPage(
+            headline: Text("You walked \(Text("\(julySteps)").bold()) steps this month. That's your highest month yet."),
+            foreground: .black,
+            background: .white
+        ) { progress in
+            Chart(monthlySteps) { data in
                 BarMark(
                     x: .value("Month", data.month),
-                    y: .value("Steps", Double(data.steps) * animationProgress)
+                    y: .value("Steps", Double(data.steps) * progress)
                 )
-                .foregroundStyle(data.month == "Jul" ? Color.black.opacity(0.5).gradient : Color.gray.opacity(0.5).gradient)
+                .foregroundStyle((data.month == "Jul" ? Color.black : Color.gray).opacity(0.5).gradient)
                 .cornerRadius(12)
             }
-        }
-        .chartYScale(domain: 0...80000)
-        .chartYAxis {
-            AxisMarks(position: .leading) { value in
-                AxisGridLine()
-                AxisTick()
-                AxisValueLabel {
-                    if let stepValue = value.as(Int.self) {
-                        Text("\(stepValue / 1000)k")
+            .chartYScale(domain: 0...80_000)
+            .chartYAxis {
+                AxisMarks(position: .leading) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel {
+                        if let steps = value.as(Int.self) {
+                            Text("\(steps / 1000)k")
+                        }
                     }
                 }
             }
         }
-        .frame(height: 300)
     }
 }
 
-struct SecondPage: View {
-    let pageIndex: Int
-    @ObservedObject var visibilityManager: PageVisibilityManager
-    @State private var animationProgress: CGFloat = 0
-    
-    var body: some View {
-        ZStack {
-            Color(hex: "E8E9FF").edgesIgnoringSafeArea(.all)
-            
-            VStack(alignment: .leading, spacing: 20) {
-                goalText
-                Spacer().frame(height: 24)
-                goalChart
-                Spacer()
-            }
-            .padding()
-        }
-        .onChange(of: visibilityManager.visiblePageIndex) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onChange(of: visibilityManager.animationTrigger) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onAppear {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-    }
-    
-    private func triggerAnimation() {
-        animationProgress = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut(duration: 1)) {
-                animationProgress = 1
-            }
-        }
-    }
-    
-    private var goalText: some View {
-        let remainingSteps = 100000 - 59500
-        return Group {
-            Text("In order to meet your goal of walking ")
-            + Text("100,000").bold()
-            + Text(" steps this month, you need to walk ")
-            + Text("\(remainingSteps)").bold()
-            + Text(" more.")
-        }
-        .font(.system(size: 24))
-        .foregroundColor(Color(hex: "1E25FF"))
-    }
+struct ProgressPage: View {
+    private static let goal = 50_000
+    private static let goalDay = cumulativeStepsJuly.first { $0.steps >= goal }?.day ?? cumulativeStepsJuly.count
 
-    private var goalChart: some View {
-        Chart {
-            BarMark(
-                x: .value("Label", "Current"),
-                y: .value("Steps", Double(59500) * animationProgress)
-            )
-            .foregroundStyle(Color(hex: "A1A4FF"))
-            .cornerRadius(16)
-            
-            BarMark(
-                x: .value("Label", "Goal"),
-                y: .value("Steps", Double(100000) * animationProgress)
-            )
-            .foregroundStyle(Color(hex: "1E25FF"))
-            .cornerRadius(16)
-        }
-        .chartYScale(domain: 0...100000)
-        .chartYAxis {
-            AxisMarks(position: .leading) { value in
-                AxisGridLine().foregroundStyle(Color(hex: "1E25FF").opacity(0.2))
-                AxisTick().foregroundStyle(Color(hex: "1E25FF"))
-                AxisValueLabel() {
-                    if let stepValue = value.as(Int.self) {
-                        Text("\(stepValue / 1000)k")
-                            .foregroundStyle(Color(hex: "1E25FF"))
-                    }
-                }
-            }
-        }
-        .frame(height: 300)
-    }
-}
-
-struct ThirdPage: View {
-    let pageIndex: Int
-    @ObservedObject var visibilityManager: PageVisibilityManager
-    @State private var animationProgress: CGFloat = 0
-    
     var body: some View {
-        ZStack {
-            Color(hex: "D9F8F6").edgesIgnoringSafeArea(.all)
-            
-            VStack(alignment: .leading, spacing: 20) {
-                forecastText
-                Spacer().frame(height: 24)
-                forecastChart
-                Spacer()
-            }
-            .padding()
-        }
-        .onChange(of: visibilityManager.visiblePageIndex) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onChange(of: visibilityManager.animationTrigger) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onAppear {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-    }
-    
-    private func triggerAnimation() {
-        animationProgress = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut(duration: 1)) {
-                animationProgress = 1
-            }
-        }
-    }
-    
-    private var forecastText: some View {
-        Group {
-            Text("If you continue on this growth ")
-            + Text("trajectory, you'll be walking ")
-            + Text("75,000").bold()
-            + Text(" steps in August.")
-        }
-        .font(.system(size: 24))
-        .foregroundColor(Color(hex: "01ACA1"))
-    }
-    
-    private var forecastChart: some View {
-        Chart {
-            ForEach(monthlyStepsWithForecast) { data in
-                BarMark(
-                    x: .value("Month", data.month),
-                    y: .value("Steps", Double(data.steps) * animationProgress)
-                )
-                .foregroundStyle(data.month == "Aug" ? Color(hex: "01ACA1").gradient : Color(hex: "01ACA1").opacity(0.3).gradient)
-                .cornerRadius(8)
-            }
-        }
-        .chartYScale(domain: 0...80000)
-        .chartYAxis {
-            AxisMarks(position: .leading) { value in
-                AxisGridLine().foregroundStyle(Color(hex: "01ACA1").opacity(0.2))
-                AxisTick().foregroundStyle(Color(hex: "01ACA1"))
-                AxisValueLabel {
-                    if let stepValue = value.as(Int.self) {
-                        Text("\(stepValue / 1000)k")
-                            .foregroundStyle(Color(hex: "01ACA1"))
-                    }
-                }
-            }
-        }
-        .frame(height: 300)
-    }
-}
-
-struct AreaChartPage: View {
-    let pageIndex: Int
-    @ObservedObject var visibilityManager: PageVisibilityManager
-    @State private var animationProgress: CGFloat = 0
-    
-    var body: some View {
-        ZStack {
-            Color(hex: "F4F9E1").edgesIgnoringSafeArea(.all)
-            
-            VStack(alignment: .leading, spacing: 20) {
-                progressText
-                Spacer().frame(height: 24)
-                progressChart
-                Spacer()
-            }
-            .padding()
-        }
-        .onChange(of: visibilityManager.visiblePageIndex) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onChange(of: visibilityManager.animationTrigger) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onAppear {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-    }
-    
-    private func triggerAnimation() {
-        animationProgress = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut(duration: 1)) {
-                animationProgress = 1
-            }
-        }
-    }
-    
-    private var progressText: some View {
-        Group {
-            Text("This month, you ")
-            + Text("reached 59,500 steps, ").bold()
-            + Text("exceeding your 50,000 goal by day 26 and continuing to build momentum.")
-        }
-        .font(.system(size: 24))
-        .foregroundColor(Color(hex: "76A32C"))
-    }
-    
-    private var progressChart: some View {
-        Chart {
-            ForEach(cumulativeStepsJuly) { data in
-                AreaMark(
-                    x: .value("Day", data.day),
-                    y: .value("Steps", Double(data.steps) * animationProgress)
-                )
-                .foregroundStyle(Gradient(colors: [
-                    Color(hex: "9CC740").opacity(0.8),
-                    Color(hex: "76A32C").opacity(0.3)
-                ]))
-                .interpolationMethod(.catmullRom)
-                
-                LineMark(
-                    x: .value("Day", data.day),
-                    y: .value("Steps", Double(data.steps) * animationProgress)
-                )
-                .foregroundStyle(Color(hex: "76A32C"))
-                .lineStyle(StrokeStyle(lineWidth: 2.5))
-                
-                if data.day == 31 {
-                    PointMark(
+        ChartPage(
+            headline: Text("This month, you \(Text("reached \(julySteps) steps,").bold()) exceeding your \(Self.goal) goal by day \(Self.goalDay) and continuing to build momentum."),
+            foreground: .progressGreen,
+            background: Color(hex: "F4F9E1")
+        ) { progress in
+            Chart {
+                ForEach(cumulativeStepsJuly) { data in
+                    AreaMark(
                         x: .value("Day", data.day),
-                        y: .value("Steps", Double(data.steps) * animationProgress)
+                        y: .value("Steps", Double(data.steps) * progress)
                     )
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Gradient(colors: [
+                        Color(hex: "9CC740").opacity(0.8),
+                        .progressGreen.opacity(0.3)
+                    ]))
+                    .interpolationMethod(.catmullRom)
+
+                    LineMark(
+                        x: .value("Day", data.day),
+                        y: .value("Steps", Double(data.steps) * progress)
+                    )
+                    .foregroundStyle(Color.progressGreen)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5))
+                    .interpolationMethod(.catmullRom)
+                }
+
+                if let last = cumulativeStepsJuly.last {
+                    PointMark(
+                        x: .value("Day", last.day),
+                        y: .value("Steps", Double(last.steps) * progress)
+                    )
+                    .foregroundStyle(.white)
                     .symbolSize(150)
-                    
+
                     PointMark(
-                        x: .value("Day", data.day),
-                        y: .value("Steps", Double(data.steps) * animationProgress)
+                        x: .value("Day", last.day),
+                        y: .value("Steps", Double(last.steps) * progress)
                     )
-                    .foregroundStyle(Color(hex: "76A32C"))
+                    .foregroundStyle(Color.progressGreen)
                     .symbolSize(100)
                 }
             }
-        }
-        .chartXScale(domain: 0.5...31.5)
-        .chartYScale(domain: 0...59500)
-        .chartXAxis {
-            AxisMarks(values: [1, 8, 15, 22, 31]) { value in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let day = value.as(Int.self) {
-                        Text("Jul \(day)")
-                            .font(.caption)
-                            .foregroundStyle(Color(hex: "76A32C"))
-                    }
+            .chartXScale(domain: 0.5...31.5)
+            .chartYScale(domain: 0...60_000)
+            .chartXAxis {
+                AxisMarks(values: [1, 8, 15, 22]) { value in
+                    AxisGridLine()
+                    dayLabel(for: value)
+                }
+                // The last label has no room to its right, so it hangs to the left of its line.
+                AxisMarks(values: [31]) { value in
+                    AxisGridLine()
+                    dayLabel(for: value, anchor: .topTrailing)
                 }
             }
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .stride(by: 14875)) { value in
-                AxisGridLine().foregroundStyle(Color(hex: "76A32C").opacity(0.2))
-                AxisTick().foregroundStyle(Color(hex: "76A32C"))
-                AxisValueLabel {
-                    if let stepValue = value.as(Int.self) {
-                        Text("\(stepValue / 1000)k")
-                            .foregroundStyle(Color(hex: "76A32C"))
-                    }
-                }
+            .chartYAxis {
+                stepsAxis(values: .stride(by: 15_000), color: .progressGreen)
             }
         }
-        .frame(height: 300)
+    }
+
+    private func dayLabel(for value: AxisValue, anchor: UnitPoint? = nil) -> some AxisMark {
+        AxisValueLabel(anchor: anchor, collisionResolution: .disabled) {
+            if let day = value.as(Int.self) {
+                Text("Jul \(day)")
+                    .font(.caption)
+                    .foregroundStyle(Color.progressGreen)
+                    // Any larger and "Jul 22" runs into "Jul 31".
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            }
+        }
     }
 }
 
-struct DonutChartPage: View {
-    let pageIndex: Int
-    @ObservedObject var visibilityManager: PageVisibilityManager
-    @State private var animationProgress: CGFloat = 0
-    
+struct GoalPage: View {
+    private static let goal = 100_000
+
     var body: some View {
-        ZStack {
-            Color(hex: "EBF5F7").edgesIgnoringSafeArea(.all)
-            
-            VStack(alignment: .leading, spacing: 20) {
-                activitiesText
-                Spacer().frame(height: 24)
-                activitiesChart
-                activityLegend
-                Spacer()
+        ChartPage(
+            headline: Text("In order to meet your goal of walking \(Text("\(Self.goal)").bold()) steps this month, you need to walk \(Text("\(Self.goal - julySteps)").bold()) more."),
+            foreground: .goalBlue,
+            background: Color(hex: "E8E9FF")
+        ) { progress in
+            Chart {
+                BarMark(
+                    x: .value("Label", "Current"),
+                    y: .value("Steps", Double(julySteps) * progress)
+                )
+                .foregroundStyle(Color(hex: "A1A4FF"))
+                .cornerRadius(16)
+
+                BarMark(
+                    x: .value("Label", "Goal"),
+                    y: .value("Steps", Double(Self.goal) * progress)
+                )
+                .foregroundStyle(Color.goalBlue)
+                .cornerRadius(16)
             }
-            .padding()
-        }
-        .onChange(of: visibilityManager.visiblePageIndex) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onChange(of: visibilityManager.animationTrigger) {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
-            }
-        }
-        .onAppear {
-            if visibilityManager.visiblePageIndex == pageIndex {
-                triggerAnimation()
+            .chartYScale(domain: 0...Self.goal)
+            .chartYAxis {
+                stepsAxis(color: .goalBlue)
             }
         }
     }
-    
-    private func triggerAnimation() {
-        animationProgress = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut(duration: 1)) {
-                animationProgress = 1
-            }
-        }
-    }
-    
-    private var activitiesText: some View {
-        Group {
-            Text("Your steps come from ")
-            + Text("various activities. ").bold()
-            + Text("Most steps were accumulated from casual walking.")
-        }
-        .font(.system(size: 24))
-        .foregroundColor(Color(hex: "156C8A"))
-    }
-    
-    private var activitiesChart: some View {
-        Chart {
-            ForEach(activityData) { activity in
+}
+
+struct ActivitiesPage: View {
+    var body: some View {
+        ChartPage(
+            headline: Text("Your steps come from \(Text("various activities.").bold()) Most steps were accumulated from casual walking."),
+            foreground: .activityBlue,
+            background: Color(hex: "EBF5F7")
+        ) { progress in
+            Chart(activityData) { activity in
                 SectorMark(
-                    angle: .value("Steps", Double(activity.steps) * animationProgress),
+                    angle: .value("Steps", Double(activity.steps) * progress),
                     innerRadius: .ratio(0.6),
                     angularInset: 1.5
                 )
                 .cornerRadius(5)
                 .foregroundStyle(activity.color)
             }
+        } footer: {
+            legend
         }
-        .frame(height: 300)
     }
-    
-    private var activityLegend: some View {
+
+    private var legend: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(activityData) { activity in
                 HStack {
@@ -571,146 +344,123 @@ struct DonutChartPage: View {
                         .fill(activity.color)
                         .frame(width: 20, height: 20)
                     Text(activity.name)
-                        .foregroundStyle(Color(hex: "156C8A"))
                     Text("(\(activity.percentage)%)")
-                        .foregroundStyle(Color(hex: "156C8A").opacity(0.7))
+                        .opacity(0.7)
                     Spacer()
                     Text("\(activity.steps) steps")
-                        .foregroundStyle(Color(hex: "156C8A"))
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(Color.activityBlue)
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(.top)
     }
 }
 
-let monthlySteps: [StepData] = [
-    StepData(month: "Mar", steps: 45000),
-    StepData(month: "Apr", steps: 52000),
-    StepData(month: "May", steps: 48000),
-    StepData(month: "Jun", steps: 55000),
-    StepData(month: "Jul", steps: 59500)
-]
+struct ForecastPage: View {
+    private static let forecast = StepData(month: "Aug", steps: 75_000)
 
-let monthlyStepsWithForecast: [StepData] = monthlySteps + [StepData(month: "Aug", steps: 75000)]
-
-struct StepData: Identifiable {
-    let id = UUID()
-    let month: String
-    let steps: Int
-}
-
-extension Color {
-    init(hex: String) {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: hex).scanHexInt64(&int)
-        let a, r, g, b: UInt64
-        switch hex.count {
-        case 3:
-            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
-        case 6:
-            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
-        case 8:
-            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
-        default:
-            (a, r, g, b) = (1, 1, 1, 0)
+    var body: some View {
+        ChartPage(
+            headline: Text("If you continue on this growth trajectory, you'll be walking \(Text("\(Self.forecast.steps)").bold()) steps in August."),
+            foreground: .forecastTeal,
+            background: Color(hex: "D9F8F6")
+        ) { progress in
+            Chart(monthlySteps + [Self.forecast]) { data in
+                BarMark(
+                    x: .value("Month", data.month),
+                    y: .value("Steps", Double(data.steps) * progress)
+                )
+                .foregroundStyle(Color.forecastTeal.opacity(data.month == Self.forecast.month ? 1 : 0.3).gradient)
+                .cornerRadius(8)
+            }
+            .chartYScale(domain: 0...80_000)
+            .chartYAxis {
+                stepsAxis(color: .forecastTeal)
+            }
         }
-
-        self.init(
-            .sRGB,
-            red: Double(r) / 255,
-            green: Double(g) / 255,
-            blue:  Double(b) / 255,
-            opacity: Double(a) / 255
-        )
     }
 }
 
-let dailyStepsJuly: [DailyStepData] = [
-    DailyStepData(day: "Jul 1", steps: 1593, isWeekend: false),
-    DailyStepData(day: "Jul 2", steps: 1687, isWeekend: true),
-    DailyStepData(day: "Jul 3", steps: 1780, isWeekend: true),
-    DailyStepData(day: "Jul 4", steps: 1499, isWeekend: false),
-    DailyStepData(day: "Jul 5", steps: 1640, isWeekend: false),
-    DailyStepData(day: "Jul 6", steps: 1687, isWeekend: false),
-    DailyStepData(day: "Jul 7", steps: 1546, isWeekend: false),
-    DailyStepData(day: "Jul 8", steps: 1780, isWeekend: true),
-    DailyStepData(day: "Jul 9", steps: 1968, isWeekend: true),
-    DailyStepData(day: "Jul 10", steps: 1593, isWeekend: false),
-    DailyStepData(day: "Jul 11", steps: 1733, isWeekend: false),
-    DailyStepData(day: "Jul 12", steps: 1827, isWeekend: false),
-    DailyStepData(day: "Jul 13", steps: 1687, isWeekend: false),
-    DailyStepData(day: "Jul 14", steps: 1640, isWeekend: false),
-    DailyStepData(day: "Jul 15", steps: 2061, isWeekend: true),
-    DailyStepData(day: "Jul 16", steps: 2155, isWeekend: true),
-    DailyStepData(day: "Jul 17", steps: 1780, isWeekend: false),
-    DailyStepData(day: "Jul 18", steps: 1874, isWeekend: false),
-    DailyStepData(day: "Jul 19", steps: 1968, isWeekend: false),
-    DailyStepData(day: "Jul 20", steps: 1921, isWeekend: false),
-    DailyStepData(day: "Jul 21", steps: 1827, isWeekend: false),
-    DailyStepData(day: "Jul 22", steps: 2249, isWeekend: true),
-    DailyStepData(day: "Jul 23", steps: 2343, isWeekend: true),
-    DailyStepData(day: "Jul 24", steps: 1968, isWeekend: false),
-    DailyStepData(day: "Jul 25", steps: 2061, isWeekend: false),
-    DailyStepData(day: "Jul 26", steps: 2015, isWeekend: false),
-    DailyStepData(day: "Jul 27", steps: 2155, isWeekend: false),
-    DailyStepData(day: "Jul 28", steps: 2061, isWeekend: false),
-    DailyStepData(day: "Jul 29", steps: 2436, isWeekend: true),
-    DailyStepData(day: "Jul 30", steps: 2530, isWeekend: true),
-    DailyStepData(day: "Jul 31", steps: 2436, isWeekend: false)
-]
+// MARK: - Data
 
-let activityData: [ActivityData] = [
-    ActivityData(name: "Casual Walking", steps: 35700, percentage: 60, color: Color(hex: "156C8A")),
-    ActivityData(name: "Running", steps: 11900, percentage: 20, color: Color(hex: "2A9EB8")),
-    ActivityData(name: "Hiking", steps: 5950, percentage: 10, color: Color(hex: "6CBCCE")),
-    ActivityData(name: "Shopping", steps: 3570, percentage: 6, color: Color(hex: "A3D5E0")),
-    ActivityData(name: "Other", steps: 2380, percentage: 4, color: Color(hex: "D4EBF0"))
-]
-
-struct DailyStepData: Identifiable {
-    let id = UUID()
-    let day: String
+struct StepData: Identifiable {
+    let month: String
     let steps: Int
-    let isWeekend: Bool
+
+    var id: String { month }
+}
+
+struct CumulativeStepData: Identifiable {
+    let day: Int
+    let steps: Int
+
+    var id: Int { day }
 }
 
 struct ActivityData: Identifiable {
-    let id = UUID()
     let name: String
     let steps: Int
     let percentage: Int
     let color: Color
+
+    var id: String { name }
 }
+
+/// Steps for each day of July, starting on the 1st.
+let dailyStepsJuly = [
+    1593, 1687, 1780, 1499, 1640, 1687, 1546,
+    1780, 1968, 1593, 1733, 1827, 1687, 1640,
+    2061, 2155, 1780, 1874, 1968, 1921, 1827,
+    2249, 2343, 1968, 2061, 2015, 2155, 2061,
+    2436, 2530, 2436
+]
+
+let julySteps = dailyStepsJuly.reduce(0, +)
 
 let cumulativeStepsJuly: [CumulativeStepData] = {
-    var cumulative = 0
-    var result: [CumulativeStepData] = []
-    
-    for (index, day) in dailyStepsJuly.enumerated() {
-        cumulative += day.steps
-        
-        result.append(CumulativeStepData(
-            day: index + 1,
-            steps: cumulative,
-            milestone: false
-        ))
+    var total = 0
+    return dailyStepsJuly.enumerated().map { index, steps in
+        total += steps
+        return CumulativeStepData(day: index + 1, steps: total)
     }
-    
-    return result
 }()
 
-struct CumulativeStepData: Identifiable {
-    let id = UUID()
-    let day: Int
-    let steps: Int
-    let milestone: Bool
-}
+let monthlySteps = [
+    StepData(month: "Mar", steps: 45_000),
+    StepData(month: "Apr", steps: 52_000),
+    StepData(month: "May", steps: 48_000),
+    StepData(month: "Jun", steps: 55_000),
+    StepData(month: "Jul", steps: julySteps)
+]
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
+let activityData = [
+    ActivityData(name: "Casual Walking", steps: 35_700, percentage: 60, color: .activityBlue),
+    ActivityData(name: "Running", steps: 11_900, percentage: 20, color: Color(hex: "2A9EB8")),
+    ActivityData(name: "Hiking", steps: 5_950, percentage: 10, color: Color(hex: "6CBCCE")),
+    ActivityData(name: "Shopping", steps: 3_570, percentage: 6, color: Color(hex: "A3D5E0")),
+    ActivityData(name: "Other", steps: 2_380, percentage: 4, color: Color(hex: "D4EBF0"))
+]
+
+// MARK: - Colors
+
+extension Color {
+    static let progressGreen = Color(hex: "76A32C")
+    static let goalBlue = Color(hex: "1E25FF")
+    static let activityBlue = Color(hex: "156C8A")
+    static let forecastTeal = Color(hex: "01ACA1")
+
+    /// Creates a color from a six-digit RGB hex string.
+    init(hex: String) {
+        let value = UInt32(hex, radix: 16) ?? 0
+        self.init(
+            .sRGB,
+            red: Double(value >> 16 & 0xFF) / 255,
+            green: Double(value >> 8 & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 }
 

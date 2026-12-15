@@ -11,7 +11,6 @@
 		9079BD4B2C513679001F1495 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9079BD4A2C513679001F1495 /* ContentView.swift */; };
 		9079BD4D2C513679001F1495 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9079BD4C2C513679001F1495 /* Assets.xcassets */; };
 		9079BD502C513679001F1495 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9079BD4F2C513679001F1495 /* Preview Assets.xcassets */; };
-		90A50D822C83322D00CF37ED /* SwiftUICharts in Frameworks */ = {isa = PBXBuildFile; productRef = 90A50D812C83322D00CF37ED /* SwiftUICharts */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,7 +26,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				90A50D822C83322D00CF37ED /* SwiftUICharts in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -86,7 +84,6 @@
 			);
 			name = "walk charts";
 			packageProductDependencies = (
-				90A50D812C83322D00CF37ED /* SwiftUICharts */,
 			);
 			productName = "walk charts";
 			productReference = 9079BD452C513679001F1495 /* walk charts.app */;
@@ -116,9 +113,6 @@
 				Base,
 			);
 			mainGroup = 9079BD3C2C513679001F1495;
-			packageReferences = (
-				90A50D802C83322D00CF37ED /* XCRemoteSwiftPackageReference "SwiftUICharts" */,
-			);
 			productRefGroup = 9079BD462C513679001F1495 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -353,24 +347,6 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		90A50D802C83322D00CF37ED /* XCRemoteSwiftPackageReference "SwiftUICharts" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/willdale/SwiftUICharts.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.10.2;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		90A50D812C83322D00CF37ED /* SwiftUICharts */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 90A50D802C83322D00CF37ED /* XCRemoteSwiftPackageReference "SwiftUICharts" */;
-			productName = SwiftUICharts;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 9079BD3D2C513679001F1495 /* Project object */;
 }
