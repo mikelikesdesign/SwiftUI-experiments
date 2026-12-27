@@ -158,11 +158,6 @@ Tap to generate pixel inspired animations, this example was made using mostly UI
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/pixel%20animation)
 
-## pixel animation menu
-A pixel animation where you can adjust the animation settings in a menu
-
-[Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/pixel%20animation%20menu) | [Demo](https://x.com/mikelikesdesign/status/1900764231605358723)
-
 ## pixel shapes
 A 3D pixelated globe that auto rotates and you can interact with
 
