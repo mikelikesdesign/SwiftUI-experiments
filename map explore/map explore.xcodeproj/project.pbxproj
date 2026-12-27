@@ -9,6 +9,10 @@
 /* Begin PBXBuildFile section */
 		90E87BA32C479F9500B26954 /* map_exploreApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87BA22C479F9500B26954 /* map_exploreApp.swift */; };
 		90E87BA52C479F9500B26954 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87BA42C479F9500B26954 /* ContentView.swift */; };
+		90E87C162C479F9500B26954 /* ProgressiveBlurImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87C172C479F9500B26954 /* ProgressiveBlurImage.swift */; };
+		90E87C142C479F9500B26954 /* RestaurantInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87C152C479F9500B26954 /* RestaurantInfoView.swift */; };
+		90E87C122C479F9500B26954 /* MapExploreModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87C132C479F9500B26954 /* MapExploreModel.swift */; };
+		90E87C102C479F9500B26954 /* Restaurant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E87C112C479F9500B26954 /* Restaurant.swift */; };
 		90E87BA72C479F9600B26954 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 90E87BA62C479F9600B26954 /* Assets.xcassets */; };
 		90E87BAA2C479F9600B26954 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 90E87BA92C479F9600B26954 /* Preview Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -17,6 +21,10 @@
 		90E87B9F2C479F9500B26954 /* map explore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "map explore.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		90E87BA22C479F9500B26954 /* map_exploreApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = map_exploreApp.swift; sourceTree = "<group>"; };
 		90E87BA42C479F9500B26954 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		90E87C172C479F9500B26954 /* ProgressiveBlurImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressiveBlurImage.swift; sourceTree = "<group>"; };
+		90E87C152C479F9500B26954 /* RestaurantInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestaurantInfoView.swift; sourceTree = "<group>"; };
+		90E87C132C479F9500B26954 /* MapExploreModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapExploreModel.swift; sourceTree = "<group>"; };
+		90E87C112C479F9500B26954 /* Restaurant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Restaurant.swift; sourceTree = "<group>"; };
 		90E87BA62C479F9600B26954 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		90E87BA92C479F9600B26954 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -53,6 +61,10 @@
 			children = (
 				90E87BA22C479F9500B26954 /* map_exploreApp.swift */,
 				90E87BA42C479F9500B26954 /* ContentView.swift */,
+				90E87C172C479F9500B26954 /* ProgressiveBlurImage.swift */,
+				90E87C152C479F9500B26954 /* RestaurantInfoView.swift */,
+				90E87C132C479F9500B26954 /* MapExploreModel.swift */,
+				90E87C112C479F9500B26954 /* Restaurant.swift */,
 				90E87BA62C479F9600B26954 /* Assets.xcassets */,
 				90E87BA82C479F9600B26954 /* Preview Content */,
 			);
@@ -138,6 +150,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				90E87BA52C479F9500B26954 /* ContentView.swift in Sources */,
+				90E87C162C479F9500B26954 /* ProgressiveBlurImage.swift in Sources */,
+				90E87C142C479F9500B26954 /* RestaurantInfoView.swift in Sources */,
+				90E87C122C479F9500B26954 /* MapExploreModel.swift in Sources */,
+				90E87C102C479F9500B26954 /* Restaurant.swift in Sources */,
 				90E87BA32C479F9500B26954 /* map_exploreApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

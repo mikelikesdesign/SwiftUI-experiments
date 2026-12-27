@@ -5,221 +5,86 @@
 //  Created by Michael Lee on 7/17/24.
 //
 
-import SwiftUI
 import MapKit
-
-struct Restaurant: Identifiable, Equatable {
-    let id = UUID()
-    let name: String
-    let address: String
-    let coordinate: CLLocationCoordinate2D
-    let photoName: String
-    
-    static func == (lhs: Restaurant, rhs: Restaurant) -> Bool {
-        lhs.id == rhs.id
-    }
-}
-
-class SearchCompleter: NSObject, ObservableObject {
-    @Published var currentRestaurant: Restaurant?
-    private let completer = MKLocalSearchCompleter()
-    private var photoIndex = 1
-    
-    override init() {
-        super.init()
-        completer.resultTypes = .pointOfInterest
-        
-        // Initialize with Noreetuh
-        currentRestaurant = Restaurant(
-            name: "Noreetuh",
-            address: "128 1st Avenue, New York, NY 10009",
-            coordinate: CLLocationCoordinate2D(latitude: 40.7268, longitude: -73.9845),
-            photoName: "restaurant_1"
-        )
-    }
-    
-    func search(for coordinate: CLLocationCoordinate2D) {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = "restaurant"
-        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1000, longitudinalMeters: 1000)
-        
-        let search = MKLocalSearch(request: request)
-        search.start { response, error in
-            guard let response = response, !response.mapItems.isEmpty else { return }
-            
-            DispatchQueue.main.async {
-                let randomItem = response.mapItems.randomElement()!
-                self.photoIndex = (self.photoIndex % 5) + 1
-                self.currentRestaurant = Restaurant(
-                    name: randomItem.name ?? "Unknown",
-                    address: randomItem.placemark.title ?? "Unknown address",
-                    coordinate: randomItem.placemark.coordinate,
-                    photoName: "restaurant_\(self.photoIndex)"
-                )
-            }
-        }
-    }
-}
-
-struct ProgressiveBlurView: View {
-    let image: Image
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                image
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                
-                VStack(spacing: 0) {
-                    Color.clear
-                    LinearGradient(gradient: Gradient(colors: [.clear, .black.opacity(0.5)]), startPoint: .top, endPoint: .bottom)
-                        .frame(height: geometry.size.height / 2)
-                }
-            }
-        }
-    }
-}
+import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var searchCompleter = SearchCompleter()
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 40.7268, longitude: -73.9845), // Noreetuh coordinates
-        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-    )
-    @State private var currentPhotoIndex = 1
-    @State private var hasPerformedInitialSearch = false
+    @State private var model = MapExploreModel()
     
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                // Top half: Restaurant info and photo
-                ZStack {
-                    if let restaurant = searchCompleter.currentRestaurant {
-                        ProgressiveBlurView(image: Image(restaurant.photoName))
-                            .frame(width: geometry.size.width, height: geometry.size.height / 2)
-                            .gesture(
-                                DragGesture(minimumDistance: 50)
-                                    .onEnded { value in
-                                        if value.translation.width < 0 {
-                                            // Swipe left
-                                            currentPhotoIndex = (currentPhotoIndex % 5) + 1
-                                        } else if value.translation.width > 0 {
-                                            // Swipe right
-                                            currentPhotoIndex = (currentPhotoIndex - 2 + 5) % 5 + 1
-                                        }
-                                    }
-                            )
-                        
-                        VStack(alignment: .leading, spacing: 10) {
-                            Spacer()
-                            Text(restaurant.name)
-                                .font(.title)
-                                .fontWeight(.bold)
-                            Text(restaurant.address)
-                                .font(.subheadline)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .foregroundColor(.white)
-                    } else {
-                        Text("Move the map to find a restaurant")
-                            .foregroundColor(.white)
-                    }
-                }
-                .frame(height: geometry.size.height / 2)
-                .background(Color.black) // Fallback background color
-                .padding(.top, geometry.safeAreaInsets.top)
-                
-                // Bottom half: Apple Maps
-                MapView(region: $region, restaurant: searchCompleter.currentRestaurant, onRegionChangeEnd: { newRegion in
-                    if hasPerformedInitialSearch {
-                        searchCompleter.search(for: newRegion.center)
-                    } else {
-                        hasPerformedInitialSearch = true
-                    }
-                })
-                .frame(height: geometry.size.height / 2)
-            }
+        VStack(spacing: 0) {
+            RestaurantHeader(restaurant: model.restaurant)
+            RestaurantMap(model: model)
         }
-        .edgesIgnoringSafeArea(.all)
+        .ignoresSafeArea()
     }
 }
 
-struct MapView: UIViewRepresentable {
-    @Binding var region: MKCoordinateRegion
-    var restaurant: Restaurant?
-    var onRegionChangeEnd: (MKCoordinateRegion) -> Void
+/// Top half: a placeholder photo with the restaurant's details.
+private struct RestaurantHeader: View {
+    let restaurant: Restaurant
     
-    func makeUIView(context: Context) -> MKMapView {
-        let mapView = MKMapView()
-        mapView.delegate = context.coordinator
-        return mapView
-    }
-    
-    func updateUIView(_ view: MKMapView, context: Context) {
-        view.setRegion(region, animated: true)
-        
-        // Remove all existing annotations
-        view.removeAnnotations(view.annotations)
-        
-        // Add annotation for the restaurant
-        if let restaurant = restaurant {
-            let annotation = MKPointAnnotation()
-            annotation.coordinate = restaurant.coordinate
-            annotation.title = restaurant.name
-            view.addAnnotation(annotation)
-        }
-    }
-    
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-    
-    class Coordinator: NSObject, MKMapViewDelegate {
-        var parent: MapView
-        var isMoving = false
-        
-        init(_ parent: MapView) {
-            self.parent = parent
-        }
-        
-        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-            isMoving = true
-        }
-        
-        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            if isMoving {
-                parent.region = mapView.region
-                parent.onRegionChangeEnd(mapView.region)
-                isMoving = false
+    var body: some View {
+        ProgressiveBlurImage(name: restaurant.photoName)
+            .overlay(alignment: .bottom) {
+                RestaurantInfoView(restaurant: restaurant)
+                    .padding(.horizontal)
+                    .padding(.bottom, 4)
             }
-        }
-        
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            let identifier = "RestaurantPin"
-            var annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: identifier) as? MKMarkerAnnotationView
-            
-            if annotationView == nil {
-                annotationView = MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: identifier)
-            } else {
-                annotationView?.annotation = annotation
-            }
-            
-            annotationView?.markerTintColor = .red
-            
-            return annotationView
-        }
     }
 }
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
+/// Bottom half: moving the map finds a restaurant near its new center.
+private struct RestaurantMap: View {
+    let model: MapExploreModel
+    @State private var position: MapCameraPosition = .region(Self.initialRegion)
+    
+    var body: some View {
+        Map(position: $position) {
+            Annotation(model.restaurant.name, coordinate: model.restaurant.coordinate) {
+                RestaurantDot()
+                    .id(model.restaurant.name) // Replays the animation for each new restaurant
+            }
+            .annotationTitles(.hidden)
+        }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            // Ignore changes that come from the map loading rather than the user moving it.
+            guard position.positionedByUser else { return }
+            model.findRestaurant(near: context.region.center)
+        }
+    }
+    
+    private static let initialRegion = MKCoordinateRegion(
+        center: Restaurant.noreetuh.coordinate,
+        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+    )
+}
+
+/// Marks the restaurant with a dot that pops in and sends out a single ripple.
+private struct RestaurantDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasAppeared = false
+    
+    var body: some View {
+        Circle()
+            .fill(.white)
+            .frame(width: 10, height: 10)
+            .padding(7)
+            .background(.blue, in: .circle)
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .scaleEffect(hasAppeared || reduceMotion ? 1 : 0)
+            .animation(.spring(duration: 0.45, bounce: 0.4), value: hasAppeared)
+            .background {
+                Circle()
+                    .fill(.blue.opacity(0.45))
+                    .scaleEffect(hasAppeared ? 4 : 0.5)
+                    .opacity(hasAppeared || reduceMotion ? 0 : 1)
+                    .animation(.easeOut(duration: 1.1), value: hasAppeared)
+            }
+            .onAppear { hasAppeared = true }
     }
 }
+
 #Preview {
     ContentView()
 }
