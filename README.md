@@ -7,6 +7,8 @@ I'm a designer that is interested in building out my ideas with code. In this re
 ## adaptive text
 An adaptive experiment where the text size adjusts based on how close your face is to the phone
 
+![Text grows as the phone moves farther away and shrinks as it moves closer](adaptive%20text/adaptive-text.gif)
+
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/adaptive%20text) | [Demo](https://x.com/mikelikesdesign/status/2021432016546435397)
 
 ## AI globe
