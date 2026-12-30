@@ -2,8 +2,9 @@ Hi, welcome to SwiftUI experiments.
 
 I'm a designer that is interested in building out my ideas with code. In this repository you will find some of my experiments I explored. I started this repo with a focus on SwiftUI but I have started adding experiments using other Apple frameworks. Excited to see if any of my work helps inspire your work. Thank you.
 
-<!-- Size GIFs to 480 px on the longer side. Set only the width so they scale down on narrow screens. -->
-<img src="demos.gif" alt="SwiftUI experiments" width="480">
+<img src="demos.gif" alt="SwiftUI experiments" width="100%">
+
+<!-- Size individual demo GIFs to 480 px on the longer side. Set only the width so they scale down on narrow screens. -->
 
 ## adaptive text
 An adaptive experiment where the text size adjusts based on how close your face is to the phone
