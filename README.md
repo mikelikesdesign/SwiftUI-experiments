@@ -2,12 +2,13 @@ Hi, welcome to SwiftUI experiments.
 
 I'm a designer that is interested in building out my ideas with code. In this repository you will find some of my experiments I explored. I started this repo with a focus on SwiftUI but I have started adding experiments using other Apple frameworks. Excited to see if any of my work helps inspire your work. Thank you.
 
-![SwiftUI experiments](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/demos.gif?raw=true)
+<!-- Size GIFs to 480 px on the longer side. Set only the width so they scale down on narrow screens. -->
+<img src="demos.gif" alt="SwiftUI experiments" width="480">
 
 ## adaptive text
 An adaptive experiment where the text size adjusts based on how close your face is to the phone
 
-![Text grows as the phone moves farther away and shrinks as it moves closer](adaptive%20text/adaptive-text.gif)
+<img src="adaptive%20text/adaptive-text.gif" alt="Text grows as the phone moves farther away and shrinks as it moves closer" width="270">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/adaptive%20text) | [Demo](https://x.com/mikelikesdesign/status/2021432016546435397)
 
@@ -24,7 +25,7 @@ An animated blob you can interact with
 ## bob
 A prototype that shows an interaction on how AI can summarize text
 
-![bob demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/bob/bob.gif?raw=true)
+<img src="bob/bob.gif" alt="bob demo" width="336">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/bob) | [Demo](https://x.com/mikelikesdesign/status/1790373946870895067)
 
@@ -77,7 +78,7 @@ A slider you can adjust and drag around on the screen
 ## draggable toolbar
 A drawing toolbar you can drag and dock to different screen edges
 
-![draggable toolbar demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/draggable%20toolbar/draggable%20toolbar.gif?raw=true)
+<img src="draggable%20toolbar/draggable%20toolbar.gif" alt="draggable toolbar demo" width="480">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/draggable%20toolbar) | [Demo](https://x.com/mikelikesdesign/status/2103758166844756386)
 
@@ -94,7 +95,7 @@ Tap to show various fried chicken particles
 ## globe
 An animated globe with an interesting pattern
 
-![Globe demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/globe/globe.gif?raw=true)
+<img src="globe/globe.gif" alt="Globe demo" width="480">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/globe) | [Demo](https://x.com/mikelikesdesign/status/1735257785926050202)
 
@@ -115,7 +116,7 @@ https://github.com/user-attachments/assets/5b899097-d19f-499a-b36f-2c4f5422c78b
 ## map explore
 Drag around the map to get a restaurant recommendation
 
-![Map explore demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/map%20explore/map%20demo.gif?raw=true)
+<img src="map%20explore/map%20demo.gif" alt="Map explore demo" width="373">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/map%20explore) | [Demo](https://x.com/mikelikesdesign/status/1813480924589486255)
 
@@ -132,7 +133,7 @@ Drag around to jump to different pages quickly
 ## particle slider
 A slider to view animated particles in different states
 
-![Particle slider demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/particle%20slider/particle%20slider.gif?raw=true)
+<img src="particle%20slider/particle%20slider.gif" alt="Particle slider demo" width="376">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/particle%20slider) | [Demo](https://x.com/mikelikesdesign/status/1831141602242531824)
 
@@ -144,7 +145,7 @@ A text built with particles that you can interact with and an animated gradient 
 ## photo bubbles
 Tap to see a random image animate into view
 
-![Photo bubbles demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/photo%20bubbles/photo%20bubbles.gif?raw=true)
+<img src="photo%20bubbles/photo%20bubbles.gif" alt="Photo bubbles demo" width="328">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/photo%20bubbles) | [Demo](https://x.com/mikelikesdesign/status/1832345443390648659)
 
@@ -217,14 +218,14 @@ A 3D cube style swipe interaction inspired by Instagram's story feature
 ## swipe rows
 Swipe left on a task, drag up or down to select more rows, then lift to delete them together
 
-![Dragging across multiple task rows to delete them in one swipe](swipe-rows/swipe-rows.gif)
+<img src="swipe-rows/swipe-rows.gif" alt="Dragging across multiple task rows to delete them in one swipe" width="480">
 
 [Code](swipe-rows/) | [Demo](https://x.com/mikelikesdesign/status/2128457146723664258)
 
 ## text alignment
 Inspired by Instagram's text alignment feature
 
-![Text alignment demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/text%20alignment/text%20alignment.gif)
+<img src="text%20alignment/text%20alignment.gif" alt="Text alignment demo" width="410">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/text%20alignment) | [Demo](https://x.com/mikelikesdesign/status/1996222220847501464)
 
@@ -250,7 +251,7 @@ A grid of colorful cards that scrolls and scales when you tilt your device
 ## walk charts
 Animated walking charts based on walking data
 
-![Walk charts demo](https://github.com/mikelikesdesign/SwiftUI-experiments/blob/main/walk%20charts/walk%20charts%20demo.gif?raw=true)
+<img src="walk%20charts/walk%20charts%20demo.gif" alt="Walk charts demo" width="376">
 
 [Code](https://github.com/mikelikesdesign/SwiftUI-experiments/tree/main/walk%20charts) | [Demo](https://x.com/mikelikesdesign/status/1829848663675547771)
 
